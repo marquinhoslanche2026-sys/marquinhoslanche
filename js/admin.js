@@ -19,7 +19,7 @@ const AUTO_TITLE = 'PROMOÇÃO AUTOMÁTICA';
 
 /* Controle de status dos pedidos (ligado por padrão). Guardado neste navegador. */
 let trackStatus = true;
-try { trackStatus = localStorage.getItem('ml_admin_track_status') !== '0'; } catch (e) { /* ignorar */ }
+try { trackStatus = localStorage.getItem('ml_admin_track_status') === '1'; } catch (e) { /* ignorar */ }
 
 /* Preço promocional arredondado: para reais inteiros; se isso não gerar desconto
    (produtos baratos), tenta múltiplos de R$ 0,10 e por fim centavos. */

@@ -14,7 +14,7 @@
 <body>
 
 <header class="top">
-  <div class="brand">MARQUINHO'S <span>LANCHES</span> <small>/ PAINEL ADMINISTRATIVO</small></div>
+  <div class="brand">MARQUINHO'S <span>LANCHES</span> <small>/ PAINEL</small></div>
   <div id="sessionBar" class="hidden">
     <label class="switch muted" title="Toca um aviso quando chegar pedido novo"><input id="soundToggle" type="checkbox" checked> Som de novo pedido</label>
     <span id="userEmail" class="muted"></span>
@@ -42,7 +42,7 @@
     <div class="row">
       <div>
         <h1 class="page-title">Visão geral</h1>
-        <div class="muted">Pedidos e vendas registradas no banco de dados. <span id="lastUpdate"></span></div>
+        <div class="muted"><span id="lastUpdate"></span></div>
       </div>
       <button id="refresh" class="secondary">↻ Atualizar</button>
     </div>
@@ -50,16 +50,16 @@
     <div class="stats">
       <div class="stat"><small>Vendas hoje</small><strong id="sales">R$ 0,00</strong></div>
       <div class="stat"><small>Pedidos hoje</small><strong id="doneCount">0</strong></div>
-      <div class="stat"><small>Cancelados hoje</small><strong id="openCount">0</strong></div>
+      <div class="stat"><small>Cancelados</small><strong id="openCount">0</strong></div>
       <div class="stat"><small>Ticket médio hoje</small><strong id="ticket">R$ 0,00</strong></div>
     </div>
 
     <nav class="tabs" aria-label="Seções do painel">
       <button class="active" data-tab="orders">Pedidos <span id="newBadge" class="pill hidden">0</span></button>
-      <button data-tab="stock">Disponibilidade do cardápio</button>
+      <button data-tab="stock">Cardápio</button>
       <button data-tab="favorites">Mais pedidos</button>
-      <button data-tab="promotions">Banner de promoções</button>
-      <button data-tab="sales">Resumo de vendas</button>
+      <button data-tab="promotions">Promoções</button>
+      <button data-tab="sales">Vendas</button>
     </nav>
 
     <!-- Pedidos -->
@@ -117,7 +117,7 @@
 
     <!-- Promoções -->
     <section id="promotionsTab" class="panel hidden">
-      <h2>Banner de promoções</h2>
+      <h2>Promoções</h2>
       <p class="muted">Cadastre a oferta e ela aparecerá no site sem precisar de fotos. A promoção também altera o preço do produto no cardápio e no carrinho.</p>
       <form id="autoPromoForm" class="panel" style="margin:14px 0;background:#141414">
         <h3 class="promo-form-title">PROMOÇÃO POR PORCENTAGEM</h3>

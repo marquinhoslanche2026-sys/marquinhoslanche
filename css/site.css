@@ -183,3 +183,69 @@ fieldset label{display:flex;gap:8px;align-items:center;min-height:44px;margin:0}
 .ok-pn p{margin:8px 0}
 .ok-pn .wa,.ok-pn .btn{width:100%;margin-top:10px;min-height:52px;font-size:1.3rem}
 .ok-note{padding:10px 12px;border-radius:8px;background:#382d08;color:#ffe9a6;border:1px solid #8e7109;font-size:.9rem}
+
+/* =====================================================================
+   REDESIGN: visual enxuto e focado em celular (camada final)
+   ===================================================================== */
+:root{--r:16px}
+.top{min-height:60px;padding:8px 14px;border-bottom:0;box-shadow:0 1px 0 #000}
+.tabs{top:calc(env(safe-area-inset-top,0px) + 60px)}
+.brand{font-size:1.15rem;gap:10px}
+.brand .lg{--s:40px;border:2px solid var(--mus)}
+.wa{min-height:38px}
+.intro{max-width:1000px;margin:0 auto;padding:14px 16px 4px}
+.intro p{margin:0;font-size:1.02rem}
+.intro .intro-sub{margin-top:2px;font-size:.86rem;color:var(--mu)}
+.open-note{border-radius:0}
+
+/* Ofertas: faixa deslizante, só aparece quando há promoção */
+.promo-banner{margin:10px 0 4px;max-width:none;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--tx);overflow:visible}
+.promo-banner::after{display:none}
+.promo-head{padding:0 16px 6px;color:var(--pr);font-size:.78rem;letter-spacing:.14em}
+.promo-star{display:none}
+.promo-list{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px 16px 8px;scrollbar-width:none}
+.promo-list::-webkit-scrollbar{display:none}
+.promo-item{flex:0 0 min(78%,280px);scroll-snap-align:start;color:#fff8e8;border:0;border-radius:var(--r);padding:14px;background:linear-gradient(135deg,#7e1111,#a31616)}
+.promo-item small{color:#f3d9d0}
+.promo-off{background:var(--mus);color:#201b18}
+.promo-new{color:var(--mus)}
+@media(min-width:700px){.promo-banner{max-width:1000px;margin:10px auto 4px}.promo-list{padding-inline:16px}}
+
+/* Categorias e produtos mais leves */
+.tabs{padding:8px 12px;border-bottom:1px solid var(--ln)}
+.tabs button{border:0;box-shadow:none;background:transparent;min-height:36px;color:var(--mu)}
+.tabs button.on{background:#201b18;color:var(--mus);box-shadow:none}
+main{padding:10px 12px 110px}
+#q{box-shadow:none;border-color:var(--ln);border-radius:999px;min-height:46px}
+.category{border:0;background:none;box-shadow:none;overflow:visible;margin:0 0 6px}
+.category>summary{min-height:52px;padding:10px 4px;font-size:1.4rem;border-bottom:1px solid var(--ln)}
+.category[open]>summary{background:none;color:var(--tx);border-bottom:2px solid var(--red)}
+.category>summary::after{width:26px;height:26px;background:var(--cd);border:1px solid var(--ln);color:var(--tx)}
+.category[open]>summary::after{background:var(--red);border-color:var(--red)}
+.category[open]>summary small{color:var(--mu)}
+.g{padding:10px 0;gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}
+.it{box-shadow:none;border-radius:var(--r);padding:12px 14px;gap:6px}
+.it h3{background:none;color:var(--tx);padding:0;font-size:1.25rem;letter-spacing:.03em}
+.it h3 small{color:var(--mu)}
+.it p{font-size:.88rem}
+.ft b{font-size:1.45rem}
+.add{min-height:40px;border-radius:999px;background:var(--red);color:#fff;padding:0 18px}
+.st2 button,.x{border-width:1px;border-radius:50%}
+.category.favs>summary{color:var(--pr)}
+
+/* Janelas e carrinho */
+.pn{border-radius:22px 22px 0 0}
+.hd h2{background:none;color:var(--tx);padding:0;font-size:1.9rem}
+.x{flex:none}
+.pn input[type=text],.pn input[type=tel],.pn select{border-color:var(--ln);min-height:48px;border-radius:12px}
+.pn textarea{min-height:76px;border-radius:12px}
+fieldset{border-radius:12px}
+.pix{border-radius:14px;background:var(--cd)}
+.upsell{border-radius:14px}
+.sum.t{border-top:1px solid var(--ln);padding-top:8px;margin-top:10px}
+.bar{border:0;background:var(--red);border-radius:999px;min-height:56px;padding:8px 22px;box-shadow:0 8px 24px rgba(163,22,22,.4)}
+.btn{box-shadow:none}
+
+/* Rodapé único */
+.foot{display:grid;gap:3px;background:#161616;color:#bbb;text-align:center;font-size:.85rem;padding:22px 16px 96px}
+.foot b{color:var(--mus);font:400 1.3rem var(--bb);letter-spacing:.06em}

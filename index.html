@@ -20,26 +20,17 @@
 <body>
 
 <header class="top">
-  <a class="brand" href="#" aria-label="Marquinho’s Lanches - início"><b>MARQUINHO’S<br><span>LANCHES</span></b></a>
+  <a class="brand" href="#" aria-label="Marquinho’s Lanches - início"><span class="lg"><img src="assets/logo.jpg" alt="" width="44" height="44"></span><b>MARQUINHO’S<br><span>LANCHES</span></b></a>
   <div class="r"><span id="st" class="s" hidden></span><a class="wa" id="waTop" href="#" target="_blank" rel="noopener">WhatsApp</a></div>
 </header>
 
-<div class="hero">
-  <div>
-    <h1>Fome?<br>Peça no <em>Marquinho’s</em></h1>
-    <p>Industrial, artesanal, pizzas, esfirras e batatas. Peça pelo WhatsApp e pague no Pix.</p>
-    <button class="btn" data-a="go" data-k="menu">Ver cardápio</button>
-  </div>
-  <span class="lg"><img src="assets/logo.jpg" alt="Logo Marquinho’s Lanches" width="170" height="170"></span>
-</div>
+<div class="intro"><p>Hambúrguer, pizzas, esfirras e batatas. <b>Peça pelo WhatsApp e pague no Pix.</b></p><p class="intro-sub">Entrega R$ 5,00 · Todos os dias, 19h30 às 00h</p></div>
 
 <p id="openNote" class="open-note" hidden></p>
 
 <section id="promoBanner" class="promo-banner" hidden aria-label="Promoções">
-  <div class="promo-head"><span>OFERTAS ESPECIAIS</span><span class="promo-star">✦</span></div>
-  <h2>PREÇOS QUE <em>VALEM A PENA</em></h2>
+  <div class="promo-head"><span>OFERTAS DO DIA</span></div>
   <div id="promoList" class="promo-list"></div>
-  <p class="promo-foot">Aproveite enquanto estiver disponível!</p>
 </section>
 
 <nav class="tabs" id="tabs" aria-label="Categorias"></nav>
@@ -50,12 +41,12 @@
   <div id="list"></div>
 </main>
 
-<div class="info"><div>
-  <section><h2>Onde estamos</h2><p>Travessa Cazuza Guerreiro, 1225<br>Perpétuo Socorro, Oriximiná, Pará</p></section>
-  <section><h2>Delivery</h2><p>Aberto todos os dias, das 19h30 às 00h<br>Taxa de entrega: R$ 5,00<br>Disk delivery: (93) 99175-9806</p></section>
-  <section><h2>Pagamento</h2><p>Pix, dinheiro ou cartão na entrega.</p></section>
-</div></div>
-<footer>Marquinho’s Lanches · Travessa Cazuza Guerreiro, 1225 · (93) 99175-9806</footer>
+<footer class="foot">
+  <b>Marquinho’s Lanches</b>
+  <span>Travessa Cazuza Guerreiro, 1225 · Perpétuo Socorro, Oriximiná</span>
+  <span>Entrega R$ 5,00 · Aberto todos os dias, 19h30 às 00h</span>
+  <span>Pagamento: Pix, dinheiro ou cartão na entrega · (93) 99175-9806</span>
+</footer>
 
 <button class="bar" id="bar" data-a="open" hidden aria-label="Abrir carrinho"><span id="bc"></span><span>Ver carrinho · <span id="bt"></span></span></button>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
@@ -63,13 +54,12 @@
 <!-- Carrinho / dados do pedido -->
 <div class="dr" id="dr" hidden role="dialog" aria-modal="true" aria-label="Seu pedido"><div class="pn">
   <div class="hd"><h2>Seu pedido</h2><button class="x" data-a="close" aria-label="Fechar">✕</button></div>
-  <p class="cart-help">Confira os itens, ajuste as quantidades e só depois envie o pedido pelo WhatsApp.</p>
   <div id="lines"></div>
   <div id="upsell"></div>
   <p id="closedNote" class="closed-note" hidden>Estamos fechados agora. Você pode enviar o pedido e ele será atendido a partir das 19h30.</p>
   <label>Nome<input id="nm" type="text" autocomplete="name"></label>
   <label>Telefone (WhatsApp)<input id="ph" type="tel" inputmode="tel" autocomplete="tel" placeholder="(93) 99999-9999"></label>
-  <p class="hint">Seus dados ficam salvos neste aparelho para o próximo pedido. <button type="button" class="linkbtn" data-a="forget">Limpar meus dados</button></p>
+  <p class="hint"><button type="button" class="linkbtn" data-a="forget">Limpar meus dados salvos</button></p>
   <fieldset><legend>Como receber?</legend>
     <label><input type="radio" name="t" value="Entrega" checked> Entrega (+ R$ 5,00)</label>
     <label><input type="radio" name="t" value="Retirada"> Retirar no local</label>
@@ -87,7 +77,7 @@
   <label id="troco" hidden>Troco para<input id="tr" type="text" inputmode="decimal" placeholder="Ex.: R$ 50,00"></label>
   <div id="pixbox" class="pix" hidden>
     <b>Pagamento via Pix</b>
-    <p style="margin:4px 0">Copie a chave Pix abaixo e faça o pagamento no aplicativo do seu banco. Depois, envie o comprovante pelo WhatsApp.</p>
+    <p style="margin:4px 0">Pague no app do seu banco e envie o comprovante no WhatsApp.</p>
     <p style="margin:10px 0 0">Chave Pix (CPF): <b id="pk" style="user-select:all;overflow-wrap:anywhere"></b></p>
     <p style="margin:4px 0 0;font-size:.85rem">Recebedor: Marcus Rodrigo Gato dos Santos</p>
     <button class="btn" data-a="ck2" style="margin-top:10px">Copiar chave Pix</button>
@@ -114,7 +104,7 @@
 <!-- Montar pizza -->
 <div class="dr" id="pizzam" hidden role="dialog" aria-modal="true" aria-label="Montar pizza"><div class="pn">
   <div class="hd"><h2 id="pzt">Monte sua pizza</h2><button class="x" data-a="pzc" aria-label="Fechar">✕</button></div>
-  <p class="hint">Escolha o tamanho e os sabores. O preço é calculado pela regra de mistura entre tradicional e especial.</p>
+  
   <label>Tamanho
     <select id="pzs"><option value="0">Pequena</option><option value="1">Média</option><option value="2">Grande</option><option value="3">Família</option></select>
   </label>

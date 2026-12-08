@@ -129,3 +129,33 @@ button:disabled{opacity:.5;cursor:default}
 /* ---------- Promoção por porcentagem ---------- */
 .combo-product-category h4.auto-cat-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .auto-cat-btns{margin-left:auto;display:flex;gap:6px}
+
+/* =====================================================================
+   REDESIGN: painel mais limpo (camada final)
+   ===================================================================== */
+.top{border-bottom:1px solid #2a2a2a;padding:12px 18px}
+.brand{font-size:26px}
+.page-title{font-size:32px}
+.stats{gap:10px;margin:14px 0}
+.stat,.panel{border-radius:16px;border-color:#2a2a2a}
+.stat strong{font-size:32px;color:var(--gold)}
+.tabs{position:sticky;top:0;z-index:15;background:var(--bg);padding:8px 0;margin:8px 0;flex-wrap:nowrap;overflow-x:auto;border-bottom:1px solid #2a2a2a;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:none;background:transparent;border:0;color:var(--muted);border-radius:999px}
+.tabs button.active{background:var(--gold);color:#17130a;border:0}
+/* sem glow/piscar de pedido novo; só uma etiqueta discreta */
+.order.is-new{border-color:#4a4220;box-shadow:none}
+.order,.product{border-radius:14px;background:var(--card);border-color:#2a2a2a}
+/* esconde ruído do controle de status e dicas */
+label.switch[title*="etapa"],#trackHint,#ordersTab>.hint{display:none}
+.order-items{background:#141414;border-color:#2a2a2a}
+.panel>.muted:first-of-type{font-size:.9rem}
+@media(max-width:760px){
+  .top{position:sticky}
+  #userEmail{display:none}
+  .stat strong{font-size:26px}
+  .wrap{padding:12px 12px 90px}
+  .tabs{position:fixed;top:auto;bottom:0;left:0;right:0;margin:0;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));background:#171717;border-top:1px solid #333;border-bottom:0;justify-content:space-between;z-index:30}
+  .tabs button{flex:1;padding:10px 4px;font-size:.82rem}
+  .toast{bottom:84px}
+}
