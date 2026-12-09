@@ -162,6 +162,7 @@ async function syncAvailability() {
     renderCart();
   } catch (e) {
     console.warn("Sincronização remota indisponível:", e.message);
+    $("#promoBanner").hidden = true;
     if (favKeys === null) { favKeys = fallbackFavs(); renderTabs(); renderMenu(); }
   }
 }
@@ -172,20 +173,34 @@ function comboNames(o) {
     return p ? `${entryQty(i)}× ${fname(p)}` : null;
   }).filter(Boolean);
 }
+/* Tempo restante da oferta */
+const endLabel = iso => {
+  if (!iso) return "";
+  const ms = new Date(iso) - Date.now();
+  if (ms <= 0) return "";
+  if (ms < 864e5) { const h = Math.floor(ms / 36e5), m = Math.floor(ms % 36e5 / 6e4); return `⏳ Termina em ${h ? h + "h " : ""}${m}min`; }
+  const d = new Date(iso);
+  return `Até ${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
+};
+const endHtml = iso => { const t = endLabel(iso); return t ? `<span class="promo-end" data-end="${esc(iso)}">${t}</span>` : ""; };
+setInterval(() => document.querySelectorAll(".promo-end").forEach(el => { const t = endLabel(el.dataset.end); el.textContent = t; el.hidden = !t; }), 30000);
+
 function autoBannerHtml(auto) {
   if (!auto.length) return "";
   const label = x => (x.k.split("-").length >= 3 ? x.n.replace(/\s*\([^)]*\)\s*$/, "") : fname(x));
   const groups = new Map();   // % => nomes dos produtos
   auto.forEach(o => {
-    const pct = Number(o.discount_percent) || 0, x = flat.find(z => z.k === o.product_key);
-    if (!groups.has(pct)) groups.set(pct, new Set());
-    groups.get(pct).add(label(x));
+    const pct = Math.round(Number(o.discount_percent)) || 0, x = flat.find(z => z.k === o.product_key);
+    if (!groups.has(pct)) groups.set(pct, { set: new Set(), end: null });
+    const g = groups.get(pct);
+    g.set.add(label(x));
+    if (o.ends_at && (!g.end || new Date(o.ends_at) < new Date(g.end))) g.end = o.ends_at;
   });
-  return [...groups].sort((a, b) => b[0] - a[0]).map(([pct, set]) => {
-    const names = [...set];
+  return [...groups].sort((a, b) => b[0] - a[0]).map(([pct, g]) => {
+    const names = [...g.set];
     const txt = names.slice(0, 4).join(", ") + (names.length > 4 ? ` e mais ${names.length - 4}` : "");
-    return `<article class="promo-item"><div><b>DESCONTO ESPECIAL</b><small>${esc(txt)}</small><span class="promo-off">Preço já com desconto no cardápio</span></div>
-      <div class="promo-prices"><strong class="promo-new">${pct ? pct + "% OFF" : "OFERTA"}</strong></div></article>`;
+    return `<article class="promo-item"><div class="pi-main"><span class="promo-off">${pct ? pct + "% OFF" : "OFERTA"}</span><b>DESCONTO ESPECIAL</b><small>${esc(txt)}</small>${endHtml(g.end)}</div>
+      <div class="promo-prices"><span class="promo-note">Preço já com desconto no cardápio</span></div></article>`;
   }).join("");
 }
 function renderPromotions() {
@@ -194,6 +209,7 @@ function renderPromotions() {
   const auto = promotions.filter(o => isAuto(o) && flat.some(x => x.k === o.product_key));
   const valid = promotions.filter(o => !isAuto(o)).map(o => ({ ...o, item: flat.find(x => x.k === o.product_key), names: comboNames(o) }))
     .filter(o => o.promo_type === "combo" ? o.names.length >= 2 : !!o.item);
+  box.classList.remove("loading");
   if (!valid.length && !auto.length) { box.hidden = true; return; }
   box.hidden = false;
   list.innerHTML = autoBannerHtml(auto) + valid.map(o => {
@@ -203,8 +219,9 @@ function renderPromotions() {
     const old = combo
       ? o.combo_items.reduce((sum, it) => { const p = flat.find(x => x.k === entryKey(it)); return sum + (p ? p.p * entryQty(it) : 0); }, 0)
       : o.item.p * offerQuantity(o);
-    return `<article class="promo-item"><div><b>${esc(name)}</b><small>${esc(desc)}</small>${o.discount_percent ? `<span class="promo-off">${Number(o.discount_percent)}% OFF</span>` : ""}</div>
-      <div class="promo-prices"><span class="promo-old">${R(old)}</span><strong class="promo-new">${R(o.promo_price)}</strong>${combo ? `<button class="add" style="margin-top:5px" data-promo-add="${esc(o.id)}">Adicionar combo</button>` : ""}</div></article>`;
+    return `<article class="promo-item"><div class="pi-main">${o.discount_percent ? `<span class="promo-off">${Math.round(Number(o.discount_percent))}% OFF</span>` : ""}<b>${esc(name)}</b><small>${esc(desc)}</small>${endHtml(o.ends_at)}</div>
+      <div class="promo-prices"><span class="promo-old">${R(old)}</span><strong class="promo-new">${R(o.promo_price)}</strong></div>
+      ${combo ? `<button class="add promo-btn" data-promo-add="${esc(o.id)}">Adicionar combo</button>` : ""}</article>`;
   }).join("");
 }
 
@@ -222,7 +239,8 @@ function setView(v, sub = 0, push = true) {
   view = v || null; subIdx = sub;
   renderTabs(); renderMenu();
   if (push) history.pushState({ v: view }, "");
-  window.scrollTo({ top: 0, behavior: "auto" });
+  const l = $("#list"); l.classList.remove("enter"); void l.offsetWidth; l.classList.add("enter");
+  window.scrollTo({ top: view ? Math.max(0, $("#menu").offsetTop - 124) : 0, behavior: "auto" });
 }
 addEventListener("popstate", e => setView(e.state && e.state.v, 0, false));
 
@@ -511,6 +529,11 @@ function changeCart(a, k) {
   else if (a === "rm") { delete cart[k]; delete notes[k]; delete combos[k]; }
   else return false;
   saveCart(); renderMenu(); renderCart();
+  if (a === "p") {
+    const st = document.querySelector(`#list .st2 [data-k="${k}"]`)?.closest(".st2");
+    if (st) { st.classList.add("pop"); setTimeout(() => st.classList.remove("pop"), 300); }
+    const bar = $("#bar"); bar.classList.remove("bump"); void bar.offsetWidth; bar.classList.add("bump");
+  }
   if (a === "p" && $("#dr").hidden) showToast("Adicionado ao carrinho · pode continuar escolhendo!");
   return true;
 }
@@ -717,6 +740,10 @@ function updateStatus() {
 }
 updateStatus();
 setInterval(updateStatus, 60000);
+if (db) {   // esqueleto enquanto as ofertas carregam
+  $("#promoBanner").hidden = false; $("#promoBanner").classList.add("loading");
+  $("#promoList").innerHTML = '<div class="promo-item skel"></div><div class="promo-item skel"></div>';
+}
 renderMenu();
 renderCart();
 syncAvailability();

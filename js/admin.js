@@ -619,7 +619,7 @@ function renderPromotions() {
   }).map(([cat, items]) => `<section class="promo-section"><div class="promo-section-head"><h3>${esc(categoryName(cat))}</h3><span>${items.length} ${items.length === 1 ? 'promoção' : 'promoções'}</span></div><div class="list">${items.map(o => {
     const isCombo = o.promo_type === 'combo';
     return `<article class="product promo-list-card"><div style="flex:1;min-width:220px"><div class="name">${esc(o.title || 'OFERTA ESPECIAL')}</div>
-      <div style="margin-top:7px"><span class="promo-pill">${isCombo ? 'COMBO' : 'PRODUTO'}</span><span class="promo-pill">${o.active ? '● ATIVA' : '○ DESATIVADA'}</span>${o.discount_percent ? `<span class="promo-pill">${Number(o.discount_percent)}% OFF</span>` : ''}</div>
+      <div style="margin-top:7px"><span class="promo-pill">${isCombo ? 'COMBO' : 'PRODUTO'}</span><span class="promo-pill">${o.active ? '● ATIVA' : '○ DESATIVADA'}</span>${o.discount_percent ? `<span class="promo-pill">${Math.round(Number(o.discount_percent))}% OFF</span>` : ''}</div>
       <div class="meta" style="margin-top:8px">${esc(promoItemsText(o))}</div>
       <div class="meta">Preço normal: ${money(promoBase(o))} <span style="padding:0 5px">→</span> <b style="color:var(--gold);font-size:1.05rem">${money(o.promo_price)}</b></div>
       <div class="meta">${o.starts_at ? 'Início: ' + new Date(o.starts_at).toLocaleString('pt-BR') + ' · ' : ''}${o.ends_at ? 'Fim: ' + new Date(o.ends_at).toLocaleString('pt-BR') : 'Sem data de término'}</div></div>
@@ -635,11 +635,13 @@ function updatePromoPreview() {
   $('#singleProductFields').classList.toggle('hidden', type === 'combo');
   $('#comboFields').classList.toggle('hidden', type !== 'combo');
   $('#discountValueField').firstElementChild.textContent = mode === 'percent' ? 'Desconto (%)' : 'Valor promocional';
-  $('#promoPrice').max = mode === 'percent' ? '99.99' : String(Math.max(.01, base - .01));
+  $('#promoPrice').step = mode === 'percent' ? '1' : '0.01';
+  $('#promoPrice').min = mode === 'percent' ? '1' : '0.01';
+  $('#promoPrice').max = mode === 'percent' ? '99' : String(Math.max(.01, base - .01));
   $('#promoPrice').placeholder = mode === 'percent' ? 'Ex.: 15' : 'Ex.: 19,90';
-  const final = mode === 'percent' ? (roundPromoPrice(base, val) ?? base) : val;
+  const final = mode === 'percent' ? (roundPromoPrice(base, Math.round(val)) ?? base) : val;
   $('#discountPreview').textContent = base > 0
-    ? (mode === 'percent' ? `Preço normal: ${money(base)} · Preço com ${val || 0}% de desconto (arredondado): ${money(final)}`
+    ? (mode === 'percent' ? `Preço normal: ${money(base)} · Preço com ${Math.round(val) || 0}% de desconto (arredondado): ${money(final)}${final < base ? ` · desconto real de ${Math.round((1 - final / base) * 100)}%` : ''}`
       : `Preço normal: ${money(base)} · Preço promocional: ${money(final)}${final > 0 && final < base ? ` · Economia de ${money(base - final)}` : ''}`)
     : 'Selecione o produto ou os itens do combo para calcular o desconto.';
 }
@@ -655,14 +657,16 @@ function resetPromo() {
 }
 $('#promoForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const type = $('#promoType').value, mode = $('#discountType').value, val = Number($('#promoPrice').value);
+  const type = $('#promoType').value, mode = $('#discountType').value;
+  let val = Number($('#promoPrice').value);
+  if (mode === 'percent') val = Math.round(val);
   const selected = selectedComboKeys(), product = productByKey($('#promoProduct').value);
   const quantity = type === 'product' ? Math.max(1, Math.min(99, Math.floor(Number($('#promoQuantity').value || 1)))) : 1;
   const base = type === 'combo' ? selected.reduce((a, k) => a + Number(productByKey(k)?.price || 0), 0) : Number(product?.price || 0) * quantity;
   if (type === 'combo' && selected.length < 2) { say('Selecione pelo menos dois produtos para formar um combo.', true); return; }
   if (type === 'product' && !product) { say('Escolha um produto.', true); return; }
   if (!(base > 0)) { say('Não foi possível calcular o preço normal.', true); return; }
-  if (mode === 'percent' && !(val > 0 && val < 100)) { say('Informe um desconto entre 0 e 99,99%.', true); return; }
+  if (mode === 'percent' && !(val >= 1 && val <= 99)) { say('Informe um desconto entre 1 e 99%.', true); return; }
   const finalPrice = mode === 'percent' ? roundPromoPrice(base, val) : val;
   if (!(finalPrice > 0 && finalPrice < base)) { say('O preço promocional precisa ser maior que zero e menor que o preço normal (' + money(base) + ').', true); return; }
   const start = $('#promoStart').value ? new Date($('#promoStart').value).toISOString() : null;
@@ -674,7 +678,7 @@ $('#promoForm').addEventListener('submit', async e => {
     combo_items: type === 'combo' ? selected.map(product_key => ({ product_key, quantity: 1 })) : (quantity > 1 ? [{ product_key: product.product_key, quantity }] : []),
     title: $('#promoTitle').value.trim() || (type === 'combo' ? 'COMBO PROMOCIONAL' : 'OFERTA ESPECIAL'),
     promo_price: finalPrice,
-    discount_percent: mode === 'percent' ? val : Math.round((1 - finalPrice / base) * 10000) / 100,
+    discount_percent: mode === 'percent' ? Math.round(val) : Math.round((1 - finalPrice / base) * 100),
     active: $('#promoActive').checked, starts_at: start, ends_at: end, updated_at: new Date().toISOString()
   };
   let id = $('#promoId').value;
@@ -711,7 +715,7 @@ $('#promotions').addEventListener('click', async e => {
     $('#promoProduct').value = o.product_key || '';
     $('#promoQuantity').value = o.promo_type !== 'combo' ? promoQty(o) : 1;
     $('#promoTitle').value = o.title || '';
-    $('#promoPrice').value = (o.discount_mode || 'fixed') === 'percent' ? (o.discount_percent || 0) : o.promo_price;
+    $('#promoPrice').value = (o.discount_mode || 'fixed') === 'percent' ? Math.round(o.discount_percent || 0) : o.promo_price;
     selectedComboKeySet = new Set((o.combo_items || []).map(entryKey));
     renderComboProductGroups();
     $('#promoActive').checked = o.active;
@@ -779,13 +783,13 @@ function autoPlan(pct) {
       const price = roundPromoPrice(Number(p.price), pct);
       if (!price) return;
       rows.push({ p, price, existing: existing.get(p.product_key) });
-      if (first) { first = false; examples.push(`${u.name}: ${money(p.price)} → ${money(price)}`); }
+      if (first) { first = false; examples.push(`${u.name}: ${money(p.price)} → ${money(price)} (-${Math.round((1 - price / Number(p.price)) * 100)}%)`); }
     });
   });
   return { rows, skipped: [...new Set(skipped)], examples };
 }
 function updateAutoPreview() {
-  const pct = Number($('#autoPercent').value), n = autoSel.size, box = $('#autoPreview');
+  const pct = Math.round(Number($('#autoPercent').value)), n = autoSel.size, box = $('#autoPreview');
   $('#autoCount').textContent = `${n} ${n === 1 ? 'produto selecionado' : 'produtos selecionados'}`;
   if (!n) { box.textContent = 'Marque os produtos que entram na promoção. Nada muda até você clicar em “Aplicar promoção”.'; return; }
   if (!(pct > 0 && pct < 100)) { box.textContent = 'Informe um desconto entre 1 e 99%.'; return; }
@@ -810,8 +814,8 @@ function autoWindow() {
 }
 $('#autoPromoForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const pct = Number($('#autoPercent').value);
-  if (!(pct > 0 && pct < 100)) { say('Informe um desconto entre 1 e 99%.', true); return; }
+  const pct = Math.round(Number($('#autoPercent').value));
+  if (!(pct >= 1 && pct <= 99)) { say('Informe um desconto entre 1 e 99%.', true); return; }
   if (!autoSel.size) { say('Marque pelo menos um produto.', true); return; }
   const win = autoWindow();
   if (win.error) { say(win.error, true); return; }
@@ -857,7 +861,7 @@ $('#autoRemoveAll').addEventListener('click', async () => {
 });
 
 /* Lista: as promoções automáticas aparecem agrupadas (por % e data de término), não uma por produto */
-const autoGroupKey = o => `${Number(o.discount_percent) || 0}|${o.ends_at || ''}`;
+const autoGroupKey = o => `${Math.round(Number(o.discount_percent)) || 0}|${o.ends_at || ''}`;
 function autoGroupsHtml() {
   const list = autoPromos();
   if (!list.length) return '';
@@ -868,7 +872,7 @@ function autoGroupsHtml() {
     const first = items[0], ended = first.ends_at && new Date(first.ends_at).getTime() < now, allOff = items.every(o => !o.active);
     const names = [...new Set(items.map(o => { const p = productByKey(o.product_key); return p ? (String(o.product_key).split('-').length >= 3 ? String(p.name).replace(/\s*\([^)]*\)\s*$/, '') : p.name) : o.product_key; }))];
     const status = ended ? '○ ENCERRADA' : allOff ? '○ DESATIVADA' : '● ATIVA';
-    return `<article class="product promo-list-card"><div style="flex:1;min-width:220px"><div class="name">${Number(first.discount_percent)}% OFF em ${names.length} ${names.length === 1 ? 'produto' : 'produtos'}</div>
+    return `<article class="product promo-list-card"><div style="flex:1;min-width:220px"><div class="name">${Math.round(Number(first.discount_percent))}% OFF em ${names.length} ${names.length === 1 ? 'produto' : 'produtos'}</div>
       <div style="margin-top:7px"><span class="promo-pill">${status}</span></div>
       <div class="meta" style="margin-top:8px">${esc(names.slice(0, 8).join(', '))}${names.length > 8 ? ` e mais ${names.length - 8}` : ''}</div>
       <div class="meta">${first.ends_at ? (ended ? 'Terminou em ' : 'Termina em ') + new Date(first.ends_at).toLocaleString('pt-BR') : 'Sem data de término'}</div></div>
