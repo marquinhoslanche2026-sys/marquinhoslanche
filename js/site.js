@@ -60,6 +60,49 @@ const backendReady = () => !!(BACKEND.url && BACKEND.anonKey && window.supabase 
 const db = backendReady() ? window.supabase.createClient(BACKEND.url, BACKEND.anonKey) : null;
 let availability = {};
 let promotions = [];
+let weekly = null;   // promoções automáticas da semana (painel → site_settings "weekly_promos")
+
+/* Preço promocional arredondado: reais inteiros; se não gerar desconto (produto barato), tenta R$ 0,10 e centavos. */
+function roundPromoPrice(base, percent) {
+  const raw = base * (1 - percent / 100);
+  for (const step of [1, 0.1, 0.01]) {
+    const v = Math.round(Math.round(raw / step) * step * 100) / 100;
+    if (v > 0 && v < base) return v;
+  }
+  return null;
+}
+const WEEK_CATS = { hambTrad: ["Hambúrguer Industrial"], hambArt: ["Hambúrguer Artesanal"], pizzaTrad: ["Pizzas Tradicionais"], pizzaEsp: ["Pizzas Especiais"], esfirra: ["Esfirras"], acomp: ["Acompanhamentos"], bebida: ["Bebidas"] };
+const WEEK_LABELS = { hambTrad: "Hambúrgueres tradicionais", hambArt: "Hambúrgueres artesanais", pizzaTrad: "Pizzas tradicionais", pizzaEsp: "Pizzas especiais", esfirra: "Esfirras", acomp: "Batatas e porções", bebida: "Bebidas", comboLanche: "Combos de lanche", comboPizza: "Combos de pizza" };
+const weekDay = () => (weekly && weekly.on !== false && Array.isArray(weekly.days) && weekly.days[new Date().getDay()]) || {};
+const dayPct = id => { const p = Math.round(Number(weekDay()[id])); return p >= 1 && p <= 99 ? p : 0; };
+const comboPct = which => dayPct(which === "pizza" ? "comboPizza" : "comboLanche");
+const discounted = (sum, pct) => (pct > 0 ? (roundPromoPrice(sum, pct) ?? sum) : sum);
+const endOfToday = () => { const d = new Date(); d.setHours(23, 59, 59, 0); return d.toISOString(); };
+/* Descontos do dia nos produtos: viram promoções "virtuais"; promoção manual do mesmo produto tem prioridade */
+function weeklyOffers() {
+  const out = [], end = endOfToday();
+  Object.entries(WEEK_CATS).forEach(([id, cats]) => {
+    const pct = dayPct(id);
+    if (!pct) return;
+    cats.forEach(cn => {
+      const ci = catIndex(cn);
+      flat.filter(x => x.ci === ci).forEach(x => {
+        if (availability[x.k] === false) return;
+        if (promotions.some(o => o.promo_type !== "combo" && o.product_key === x.k)) return;
+        const price = roundPromoPrice(x.p, pct);
+        if (price) out.push({ id: "wk-" + x.k, wk: true, promo_type: "product", product_key: x.k, promo_price: price, discount_percent: pct, title: AUTO_TITLE, combo_items: [], ends_at: end });
+      });
+    });
+  });
+  return out;
+}
+function weeklyBannerHtml() {
+  const groups = new Map();
+  Object.keys(WEEK_LABELS).forEach(id => { const p = dayPct(id); if (p) groups.set(p, [...(groups.get(p) || []), WEEK_LABELS[id]]); });
+  return [...groups].sort((a, b) => b[0] - a[0]).map(([pct, names]) =>
+    `<article class="promo-item"><div class="pi-main"><span class="promo-off">${pct}% OFF</span><b>OFERTA DE HOJE</b><small>${esc(names.join(" · "))}</small>${endHtml(endOfToday())}</div>
+      <div class="promo-prices"><span class="promo-note">Desconto aplicado automaticamente no cardápio</span></div></article>`).join("");
+}
 
 /* ===== Lista plana de produtos (chave => item) ===== */
 /* Nome completo (carrinho, WhatsApp e painel): "Esfirra sabor X", "X-Burguer (Industrial)"... */
@@ -141,10 +184,11 @@ function isOpenNow() {
 async function syncAvailability() {
   if (!db) return;
   try {
-    const [pr, of, fv] = await Promise.all([
+    const [pr, of, fv, wkr] = await Promise.all([
       db.from("products").select("product_key,available"),
       db.from("promotions").select("id,title,product_key,promo_price,discount_percent,promo_type,combo_items,active,starts_at,ends_at").eq("active", true),
-      db.from("site_settings").select("value").eq("key", "favorites").maybeSingle()
+      db.from("site_settings").select("value").eq("key", "favorites").maybeSingle(),
+      db.from("site_settings").select("value").eq("key", "weekly_promos").maybeSingle()
     ]);
     if (pr.error) throw pr.error;
     favKeys = fv.error ? fallbackFavs() : (Array.isArray(fv.data?.value) ? fv.data.value.map(String) : []);
@@ -156,6 +200,8 @@ async function syncAvailability() {
       (o.promo_type === "combo"
         ? (o.combo_items || []).every(i => availability[entryKey(i)] !== false)   // combo some se algum item acabou
         : availability[o.product_key] !== false));
+    weekly = wkr.error ? null : (wkr.data?.value ?? null);
+    promotions = promotions.concat(weeklyOffers());
     renderPromotions();
     renderTabs();
     renderMenu();
@@ -205,14 +251,15 @@ function autoBannerHtml(auto) {
 }
 function renderPromotions() {
   const box = $("#promoBanner"), list = $("#promoList");
-  const isAuto = o => o.title === AUTO_TITLE && o.promo_type !== "combo";
+  const isAuto = o => o.title === AUTO_TITLE && o.promo_type !== "combo" && !o.wk;
   const auto = promotions.filter(o => isAuto(o) && flat.some(x => x.k === o.product_key));
-  const valid = promotions.filter(o => !isAuto(o)).map(o => ({ ...o, item: flat.find(x => x.k === o.product_key), names: comboNames(o) }))
+  const valid = promotions.filter(o => !isAuto(o) && !o.wk).map(o => ({ ...o, item: flat.find(x => x.k === o.product_key), names: comboNames(o) }))
     .filter(o => o.promo_type === "combo" ? o.names.length >= 2 : !!o.item);
   box.classList.remove("loading");
-  if (!valid.length && !auto.length) { box.hidden = true; return; }
+  const wkHtml = weeklyBannerHtml();
+  if (!valid.length && !auto.length && !wkHtml) { box.hidden = true; return; }
   box.hidden = false;
-  list.innerHTML = autoBannerHtml(auto) + valid.map(o => {
+  list.innerHTML = wkHtml + autoBannerHtml(auto) + valid.map(o => {
     const combo = o.promo_type === "combo";
     const name = combo ? (o.title || "COMBO PROMOCIONAL") : (o.title && o.title !== "OFERTA ESPECIAL" ? o.title : o.item.n);
     const desc = combo ? o.names.join(" + ") : fname(o.item);
@@ -308,33 +355,52 @@ const lanches = () => pick(["Hambúrguer Industrial", "Hambúrguer Artesanal"]);
 const acomp = () => pick(["Acompanhamentos"]);
 const label = x => fname(x);
 
-/* Para dar desconto num combo, altere "off" (valor em R$) */
+/* Combos de lanche para 1 a 5 pessoas. O desconto do dia (% no painel) é aplicado sobre a soma dos itens escolhidos.
+   "off" é um desconto fixo extra em R$ (opcional). */
 const COMBOS = {
-  solo: { n: "Combo Solo", t: "1 lanche + 1 acompanhamento + 1 refrigerante lata", off: 0,
+  solo: { n: "Combo Solo", pp: 1, t: "1 lanche + 1 acompanhamento + 1 refrigerante lata", off: 0,
     slots: () => [["Lanche", lanches()], ["Acompanhamento", acomp()], ["Bebida", pick(["Bebidas"], /lata/i)]] },
-  casal: { n: "Combo Casal", t: "2 lanches + 1 acompanhamento + 1 refrigerante de 1 litro", off: 0,
+  casal: { n: "Combo Casal", pp: 2, t: "2 lanches + 1 acompanhamento + 1 refrigerante de 1 litro", off: 0,
     slots: () => [["Lanche 1", lanches()], ["Lanche 2", lanches()], ["Acompanhamento", acomp()], ["Bebida", pick(["Bebidas"], /1 litro/i)]] },
-  familia: { n: "Combo Família", t: "4 lanches + 2 acompanhamentos + 1 refrigerante de 2 litros", off: 0,
-    slots: () => [["Lanche 1", lanches()], ["Lanche 2", lanches()], ["Lanche 3", lanches()], ["Lanche 4", lanches()], ["Acompanhamento 1", acomp()], ["Acompanhamento 2", acomp()], ["Bebida", pick(["Bebidas"], /2 litros/i)]] }
+  trio: { n: "Combo Trio", pp: 3, t: "3 lanches + 2 acompanhamentos + 1 refrigerante de 2 litros", off: 0,
+    slots: () => [["Lanche 1", lanches()], ["Lanche 2", lanches()], ["Lanche 3", lanches()], ["Acompanhamento 1", acomp()], ["Acompanhamento 2", acomp()], ["Bebida", pick(["Bebidas"], /2 litros/i)]] },
+  familia: { n: "Combo Família", pp: 4, t: "4 lanches + 2 acompanhamentos + 1 refrigerante de 2 litros", off: 0,
+    slots: () => [["Lanche 1", lanches()], ["Lanche 2", lanches()], ["Lanche 3", lanches()], ["Lanche 4", lanches()], ["Acompanhamento 1", acomp()], ["Acompanhamento 2", acomp()], ["Bebida", pick(["Bebidas"], /2 litros/i)]] },
+  mega: { n: "Combo Mega", pp: 5, t: "5 lanches + 3 acompanhamentos + 2 refrigerantes de 2 litros", off: 0,
+    slots: () => [["Lanche 1", lanches()], ["Lanche 2", lanches()], ["Lanche 3", lanches()], ["Lanche 4", lanches()], ["Lanche 5", lanches()], ["Acompanhamento 1", acomp()], ["Acompanhamento 2", acomp()], ["Acompanhamento 3", acomp()], ["Bebida 1", pick(["Bebidas"], /2 litros/i)], ["Bebida 2", pick(["Bebidas"], /2 litros/i)]] }
 };
 const PIZZA_COMBOS = [
-  { id: "solo", n: "Combo Pizza Solo", t: "1 pizza pequena + batata tradicional + refrigerante lata", size: 0, batName: "Batata Tradicional", drink: /lata/i },
-  { id: "casal", n: "Combo Pizza Casal", t: "1 pizza grande + batata especial + refrigerante de 1 litro", size: 2, batName: "Batata Especial", drink: /1 litro/i },
-  { id: "familia", n: "Combo Pizza Família", t: "1 pizza família + Batata Big Family + refrigerante de 2 litros", size: 3, batName: "Batata Big Family", drink: /2 litros/i }
+  { id: "solo", n: "Combo Pizza Solo", pp: 1, t: "1 pizza pequena + batata tradicional + refrigerante lata", size: 0, batName: "Batata Tradicional", drink: /lata/i },
+  { id: "casal", n: "Combo Pizza Casal", pp: 2, t: "1 pizza grande + batata especial + refrigerante de 1 litro", size: 2, batName: "Batata Especial", drink: /1 litro/i },
+  { id: "trio", n: "Combo Pizza Trio", pp: 3, t: "1 pizza grande + Batata Big Family + refrigerante de 2 litros", size: 2, batName: "Batata Big Family", drink: /2 litros/i },
+  { id: "familia", n: "Combo Pizza Família", pp: 4, t: "1 pizza família + Batata Big Family + refrigerante de 2 litros", size: 3, batName: "Batata Big Family", drink: /2 litros/i },
+  { id: "mega", n: "Combo Pizza Mega", pp: 5, t: "1 pizza família + Barca de Fritas + refrigerante de 2 litros", size: 3, batName: "Barca de Fritas", drink: /2 litros/i }
 ];
 const comboFrom = id => COMBOS[id].slots().reduce((a, s) => a + (s[1].length ? Math.min(...s[1].map(x => x.p)) : 0), 0) - COMBOS[id].off;
+const basePrice = k => flat.find(v => v.k === k)?.p ?? 0;
+const ppText = n => `👥 ${n} ${n === 1 ? "pessoa" : "pessoas"} · `;
 
 function comboRows(sub) {
-  const row = (n, t, side) => `<article class="row"><div class="row-main" data-a="tog"><div class="nm"><b>${n}</b></div><span class="ds">${t}</span></div><div class="row-side">${side}</div></article>`;
-  if (sub === 0) return Object.keys(COMBOS).map(id => row(COMBOS[id].n, COMBOS[id].t, `<span class="pr"><small>a partir de</small><b>${R(comboFrom(id))}</b></span><button class="add" data-a="cbo" data-k="${id}">Montar</button>`)).join("");
-  return PIZZA_COMBOS.map(c => row(c.n, c.t, `<button class="add" data-a="pzcombo" data-k="${c.id}">Montar</button>`)).join("");
+  const row = (n, t, side) => `<article class="row"><div class="row-main" data-a="tog"><div class="nm">${n}</div><span class="ds ds2">${t}</span></div><div class="row-side">${side}</div></article>`;
+  if (sub === 0) {
+    const pct = comboPct("lanche");
+    return Object.keys(COMBOS).map(id => {
+      const from = comboFrom(id), now = discounted(from, pct);
+      return row(`<b>${COMBOS[id].n}</b>` + (pct ? `<span class="tag">🔥 -${pct}%</span>` : ""), ppText(COMBOS[id].pp) + COMBOS[id].t,
+        `<span class="pr"><small>a partir de</small>${now < from ? `<del>${R(from)}</del>` : ""}<b>${R(now)}</b></span><button class="add" data-a="cbo" data-k="${id}">Montar</button>`);
+    }).join("");
+  }
+  const pp = comboPct("pizza");
+  return PIZZA_COMBOS.map(c => row(`<b>${c.n}</b>` + (pp ? `<span class="tag">🔥 -${pp}%</span>` : ""), ppText(c.pp) + c.t, `<button class="add" data-a="pzcombo" data-k="${c.id}">Montar</button>`)).join("");
 }
 
 let currentCombo = null;
 const comboSelection = () => [...document.querySelectorAll("#cbs select")].map(s => by(s.value)).filter(Boolean);
 function comboTotal() {
-  const t = comboSelection().reduce((a, x) => a + x.p, 0) - COMBOS[currentCombo].off;
-  $("#cbp").textContent = R(t);
+  const pct = comboPct("lanche"), sel = [...document.querySelectorAll("#cbs select")].map(s => s.value).filter(Boolean);
+  let t;
+  if (pct) { const sum = sel.reduce((a, k) => a + basePrice(k), 0); t = discounted(sum, pct) - COMBOS[currentCombo].off; $("#cbp").textContent = R(t); $("#cbsave").textContent = t < sum ? `Desconto do dia: de ${R(sum)} por ${R(t)}` : ""; }
+  else { t = comboSelection().reduce((a, x) => a + x.p, 0) - COMBOS[currentCombo].off; $("#cbp").textContent = R(t); $("#cbsave").textContent = ""; }
   return t;
 }
 function openCombo(id) {
@@ -342,8 +408,9 @@ function openCombo(id) {
   const c = COMBOS[id], slots = c.slots();
   if (slots.some(s => !s[1].length)) { showToast("Alguns itens deste combo estão indisponíveis agora."); return; }
   $("#cbt").textContent = c.n;
-  $("#cbd").textContent = c.t + (c.off ? " · desconto de " + R(c.off) : "");
-  $("#cbs").innerHTML = slots.map(s => `<label>${s[0]}<select>${s[1].map(x => `<option value="${x.k}">${esc(label(x))} · ${R(x.p)}</option>`).join("")}</select></label>`).join("");
+  const pct = comboPct("lanche");
+  $("#cbd").textContent = `${c.t} · ${c.pp} ${c.pp === 1 ? "pessoa" : "pessoas"}` + (pct ? ` · ${pct}% OFF hoje` : "") + (c.off ? " · desconto de " + R(c.off) : "");
+  $("#cbs").innerHTML = slots.map(s => `<label>${s[0]}<select>${s[1].map(x => `<option value="${x.k}">${esc(label(x))} · ${R(pct ? basePrice(x.k) : x.p)}</option>`).join("")}</select></label>`).join("");
   comboTotal();
   openModal("#cbm");
 }
@@ -375,7 +442,12 @@ function pizzaPrice() {
   const chosen = chosenFlavors();
   const pizza = mixPrice(chosen, x => x.price), normal = mixPrice(chosen, x => x.base);
   const bat = by($("#pzbat").value), drink = by($("#pzdrink").value);
-  const price = Math.round((pizza + (bat ? bat.p : 0) + (drink ? drink.p : 0)) * 100) / 100;
+  const pp = pzCombo ? comboPct("pizza") : 0;
+  let price = Math.round((pizza + (bat ? bat.p : 0) + (drink ? drink.p : 0)) * 100) / 100, daySum = 0;
+  if (pp && chosen.length) {   // desconto do dia do combo: sobre os preços normais (sem somar outras promoções)
+    daySum = Math.round((normal + basePrice($("#pzbat").value) + basePrice($("#pzdrink").value)) * 100) / 100;
+    price = discounted(daySum, pp);
+  }
   $("#pztotal").textContent = R(price);
   const parts = [];
   if (chosen.length && (bat || drink)) {
@@ -384,6 +456,7 @@ function pizzaPrice() {
     if (drink) parts.push(`${drink.n} ${R(drink.p)}`);
   }
   const saved = normal - pizza;
+  if (daySum) { $("#pzbreak").textContent = `Desconto do dia (${pp}%): de ${R(daySum)} por ${R(price)}`; return { price, chosen, bat, drink }; }
   $("#pzbreak").textContent = parts.join(" + ") + (saved > 0.005 ? `${parts.length ? " · " : ""}Promoção aplicada: você economiza ${R(saved)}` : "");
   return { price, chosen, bat, drink };
 }
@@ -409,7 +482,7 @@ function syncFlavorLimit() {
 function updatePizzaLimit() {
   const c = pzCombo && PIZZA_COMBOS.find(x => x.id === pzCombo);
   $("#pzlimit").textContent = c
-    ? `${c.n}: ${SIZE_NAMES[pzSize]}, até ${PIZZA_LIMITS[pzSize]} sabor(es). Batata e refrigerante incluídos.`
+    ? `${c.n} (${c.pp} ${c.pp === 1 ? "pessoa" : "pessoas"}): ${SIZE_NAMES[pzSize]}, até ${PIZZA_LIMITS[pzSize]} sabor(es). Batata e refrigerante incluídos.` + (comboPct("pizza") ? ` ${comboPct("pizza")}% OFF hoje.` : "")
     : `${SIZE_NAMES[pzSize]}: escolha até ${PIZZA_LIMITS[pzSize]} sabor(es).`;
 }
 function openPizza(size, comboId = null, pre = null) {

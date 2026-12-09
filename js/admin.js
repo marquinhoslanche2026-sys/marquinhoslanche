@@ -126,12 +126,12 @@ async function loadPromotions() {
   promotions = data || [];
 }
 async function refreshAll() {
-  await Promise.all([loadOrders(true), loadProducts(), loadPromotions(), loadFavorites()]);
+  await Promise.all([loadOrders(true), loadProducts(), loadPromotions(), loadFavorites(), loadWeekly()]);
   detectNewOrders(false);
   renderAll();
 }
 function renderAll() {
-  renderStats(); renderOrders(); renderStock(); renderSales(); renderPromotions(); fillPromoProducts(); renderFavorites();
+  renderStats(); renderOrders(); renderStock(); renderSales(); renderPromotions(); fillPromoProducts(); renderFavorites(); renderWeekly();
   $('#lastUpdate').textContent = '· atualizado às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 }
 
@@ -950,6 +950,87 @@ $('#favList').addEventListener('click', async e => {
   await saveFavorites();
 });
 $('#favSearch').addEventListener('input', renderFavorites);
+
+/* ===== Promoções da semana (automáticas) =====
+   Guardadas em site_settings (chave "weekly_promos"): { on, days: [dom..sáb] } e cada dia { categoria: % }.
+   O site lê isso e aplica o desconto sozinho no dia certo (preços, banner e combos). */
+const WK_CATS = [
+  { id: 'hambTrad', label: 'Hambúrguer Tradicional', menu: 'Hambúrguer Industrial' },
+  { id: 'hambArt', label: 'Hambúrguer Artesanal', menu: 'Hambúrguer Artesanal' },
+  { id: 'pizzaTrad', label: 'Pizzas Tradicionais', menu: 'Pizzas Tradicionais' },
+  { id: 'pizzaEsp', label: 'Pizzas Especiais', menu: 'Pizzas Especiais' },
+  { id: 'esfirra', label: 'Esfirras', menu: 'Esfirras' },
+  { id: 'acomp', label: 'Batatas e porções', menu: 'Acompanhamentos' },
+  { id: 'bebida', label: 'Bebidas', menu: 'Bebidas' },
+  { id: 'comboLanche', label: 'Combos de lanche (1 a 5 pessoas)' },
+  { id: 'comboPizza', label: 'Combos de pizza (1 a 5 pessoas)' }
+];
+const WK_DAYS = [['Seg', 'segunda', 1], ['Ter', 'terça', 2], ['Qua', 'quarta', 3], ['Qui', 'quinta', 4], ['Sex', 'sexta', 5], ['Sáb', 'sábado', 6], ['Dom', 'domingo', 0]];
+const emptyWeek = () => ({ on: true, days: Array.from({ length: 7 }, () => ({})) });
+let wk = emptyWeek(), wkMissing = false;
+async function loadWeekly() {
+  const { data, error } = await db.from('site_settings').select('value').eq('key', 'weekly_promos').maybeSingle();
+  wkMissing = !!error;
+  const v = !error && data?.value;
+  wk = emptyWeek();
+  if (v && Array.isArray(v.days)) { wk.on = v.on !== false; wk.days = Array.from({ length: 7 }, (_, i) => ({ ...(v.days[i] || {}) })); }
+}
+function wkRead() {
+  const days = Array.from({ length: 7 }, () => ({}));
+  document.querySelectorAll('#wkGrid input').forEach(i => {
+    const p = Math.round(Number(i.value));
+    if (p >= 1 && p <= 99) days[Number(i.dataset.d)][i.dataset.c] = p;
+  });
+  return { on: $('#wkOn').checked, days };
+}
+function wkFill(days) {
+  document.querySelectorAll('#wkGrid input').forEach(i => { i.value = days[Number(i.dataset.d)]?.[i.dataset.c] || ''; });
+  wkUpdateToday();
+}
+function wkUpdateToday() {
+  const cur = wkRead(), d = new Date().getDay(), day = cur.days[d], name = WK_DAYS.find(x => x[2] === d)[1];
+  const active = WK_CATS.filter(c => day[c.id]);
+  const money0 = v => money(v);
+  const ex = active.map(c => {
+    if (!c.menu) return `${c.label}: ${day[c.id]}% de desconto no total`;
+    const p = products.find(x => x.category === c.menu && String(x.product_key).split('-').length < 3) || products.find(x => x.category === c.menu);
+    const np = p && roundPromoPrice(Number(p.price), day[c.id]);
+    return `${c.label}: ${day[c.id]}%` + (np ? ` (ex.: ${String(p.name).replace(/\s*\([^)]*\)\s*$/, '')} ${money0(p.price)} → ${money0(np)})` : '');
+  });
+  $('#wkToday').textContent = !cur.on ? 'As promoções da semana estão desligadas.'
+    : active.length ? `Hoje (${name}) o site mostra: ` + ex.join(' · ') + '.' : `Hoje (${name}) não tem promoção automática.`;
+}
+function renderWeekly() {
+  $('#wkSetup').classList.toggle('hidden', !wkMissing);
+  $('#wkOn').checked = wk.on;
+  const today = new Date().getDay();
+  $('#wkGrid').innerHTML = `<table class="wk"><thead><tr><th style="text-align:left;padding-left:12px">Desconto em %</th>${WK_DAYS.map(d => `<th class="${d[2] === today ? 'today' : ''}">${d[0]}${d[2] === today ? '<br><small>hoje</small>' : ''}</th>`).join('')}</tr></thead><tbody>${
+    WK_CATS.map(c => `<tr><th scope="row">${esc(c.label)}</th>${WK_DAYS.map(d => `<td class="${d[2] === today ? 'today' : ''}"><input type="number" inputmode="numeric" min="1" max="99" step="1" placeholder="–" data-c="${c.id}" data-d="${d[2]}" aria-label="${esc(c.label)} na ${d[1]}, desconto em %" value="${wk.days[d[2]][c.id] || ''}"></td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  wkUpdateToday();
+}
+$('#wkGrid').addEventListener('input', wkUpdateToday);
+$('#wkOn').addEventListener('change', wkUpdateToday);
+$('#wkClear').onclick = () => { if (confirm('Limpar todas as porcentagens da semana? (só salva quando você clicar em “Salvar semana”)')) wkFill(emptyWeek().days); };
+$('#wkSample').onclick = () => {
+  const days = emptyWeek().days;
+  days[1] = { hambTrad: 15, hambArt: 10 };            // segunda: hambúrguer
+  days[2] = { pizzaTrad: 15, pizzaEsp: 10 };          // terça: pizza
+  days[3] = { esfirra: 15, acomp: 10 };               // quarta: esfirra e batata
+  days[4] = { comboLanche: 10, comboPizza: 10 };      // quinta: combos
+  days[5] = { hambArt: 10, pizzaEsp: 10, comboLanche: 5 };
+  days[6] = { comboLanche: 10, comboPizza: 10 };
+  days[0] = { comboLanche: 15, comboPizza: 15 };
+  wkFill(days);
+  say('Sugestão preenchida. Ajuste os números e clique em “Salvar semana”.');
+};
+$('#weeklyForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const v = wkRead();
+  const { error } = await db.from('site_settings').upsert({ key: 'weekly_promos', value: v, updated_at: new Date().toISOString() });
+  if (error) { say('Não foi possível salvar. Confirme que o arquivo mais-pedidos.sql foi executado: ' + error.message, true); return; }
+  wk = v; wkMissing = false; renderWeekly();
+  say('Semana salva! O site aplica as promoções automaticamente em até 2 minutos.');
+});
 
 /* ===== Navegação por abas e atualização manual ===== */
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {

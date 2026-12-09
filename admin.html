@@ -119,6 +119,18 @@
     <section id="promotionsTab" class="panel hidden">
       <h2>Promoções</h2>
       <p class="muted">Cadastre a oferta e ela aparecerá no site sem precisar de fotos. A promoção também altera o preço do produto no cardápio e no carrinho.</p>
+      <form id="weeklyForm" class="panel" novalidate style="margin:14px 0;background:#141414">
+        <h3 class="promo-form-title">PROMOÇÕES DA SEMANA (AUTOMÁTICAS)</h3>
+        <p class="promo-form-sub">Digite só a porcentagem de cada dia. O site aplica sozinho no dia certo, arredonda os preços e monta os combos para 1 a 5 pessoas. Deixe em branco o que não tem promoção. Uma promoção manual do mesmo produto sempre tem prioridade.</p>
+        <div id="wkSetup" class="notice hidden"><b>Falta criar a tabela de configurações.</b><br>No Supabase, abra <i>SQL Editor</i>, cole o conteúdo do arquivo <code>mais-pedidos.sql</code> e clique em <i>Run</i>. Depois recarregue o painel.</div>
+        <label class="switch" style="margin-bottom:10px"><input id="wkOn" type="checkbox" checked> <b>Promoções da semana ligadas</b></label>
+        <div id="wkGrid" class="wk-wrap"></div>
+        <div id="wkToday" class="notice">Carregando…</div>
+        <div class="row">
+          <button class="primary" type="submit">Salvar semana</button>
+          <span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="secondary" id="wkSample">Preencher sugestão</button><button type="button" class="danger" id="wkClear">Limpar tudo</button></span>
+        </div>
+      </form>
       <form id="autoPromoForm" class="panel" style="margin:14px 0;background:#141414">
         <h3 class="promo-form-title">PROMOÇÃO POR PORCENTAGEM</h3>
         <p class="promo-form-sub">Escolha a porcentagem, marque os produtos e a duração. O painel calcula o preço de cada um, já arredondado. Nada entra em promoção até você clicar em “Aplicar promoção”.</p>

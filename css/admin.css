@@ -159,3 +159,17 @@ label.switch[title*="etapa"],#trackHint,#ordersTab>.hint{display:none}
   .tabs button{flex:1;padding:10px 4px;font-size:.82rem}
   .toast{bottom:84px}
 }
+
+/* ---------- Promoções da semana ---------- */
+.wk-wrap{overflow-x:auto;margin:6px 0 12px;border:1px solid #2a2a2a;border-radius:12px}
+.wk{width:100%;border-collapse:collapse;min-width:520px}
+.wk th,.wk td{padding:8px 6px;text-align:center;border-bottom:1px solid #2a2a2a}
+.wk thead th{font-size:.82rem;color:var(--muted);background:#181818}
+.wk th.today,.wk td.today{background:#2a230d}
+.wk th.today{color:var(--gold)}
+.wk tbody th{text-align:left;padding-left:12px;font-weight:600;position:sticky;left:0;background:#141414;min-width:128px;font-size:.85rem;line-height:1.2}
+.wk tr:last-child th,.wk tr:last-child td{border-bottom:0}
+.wk td{position:relative}
+.wk input{width:52px;padding:9px 4px;text-align:center;background:#101010;border:1px solid #494949;color:#fff;border-radius:8px}
+.wk input:not(:placeholder-shown){border-color:var(--gold);background:#2a230d}
+.wk td span{margin-left:2px;color:var(--muted);font-size:.8rem}
