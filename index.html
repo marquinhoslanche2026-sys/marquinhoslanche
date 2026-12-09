@@ -24,7 +24,8 @@
   <div class="r"><span id="st" class="s" hidden></span><a class="wa" id="waTop" href="#" target="_blank" rel="noopener">WhatsApp</a></div>
 </header>
 
-<div class="intro"><p>Hambúrguer, pizzas, esfirras e batatas. <b>Peça pelo WhatsApp e pague no Pix.</b></p><p class="intro-sub">Entrega R$ 5,00 · Todos os dias, 19h30 às 00h</p></div>
+<div class="intro"><p>Hambúrguer, pizzas, esfirras e batatas. <b>Peça pelo WhatsApp e pague no Pix.</b></p>
+  <ul class="info-chips"><li>🛵 Entrega R$ 5,00</li><li>🕖 Todos os dias, 19h30 às 00h</li><li>💳 Pix, dinheiro ou cartão</li></ul></div>
 
 <p id="openNote" class="open-note" hidden></p>
 
@@ -57,9 +58,11 @@
   <div id="lines"></div>
   <div id="upsell"></div>
   <p id="closedNote" class="closed-note" hidden>Estamos fechados agora. Você pode enviar o pedido e ele será atendido a partir das 19h30.</p>
+  <h3 class="step"><span>1</span> Seus dados</h3>
   <label>Nome<input id="nm" type="text" autocomplete="name"></label>
   <label>Telefone (WhatsApp)<input id="ph" type="tel" inputmode="tel" autocomplete="tel" placeholder="(93) 99999-9999"></label>
   <p class="hint"><button type="button" class="linkbtn" data-a="forget">Limpar meus dados salvos</button></p>
+  <h3 class="step"><span>2</span> Entrega</h3>
   <fieldset><legend>Como receber?</legend>
     <label><input type="radio" name="t" value="Entrega" checked> Entrega (+ R$ 5,00)</label>
     <label><input type="radio" name="t" value="Retirada"> Retirar no local</label>
@@ -68,6 +71,7 @@
     <label>Endereço<input id="ad" type="text" autocomplete="street-address"></label>
     <label>Ponto de referência<input id="rf2" type="text"></label>
   </div>
+  <h3 class="step"><span>3</span> Pagamento</h3>
   <label>Pagamento
     <select id="pay"><option>Pix</option><option>Dinheiro</option><option>Cartão na entrega</option></select>
   </label>
@@ -82,13 +86,13 @@
     <p style="margin:4px 0 0;font-size:.85rem">Recebedor: Marcus Rodrigo Gato dos Santos</p>
     <button class="btn" data-a="ck2" style="margin-top:10px">Copiar chave Pix</button>
   </div>
-  <div style="margin-top:14px">
+  <div class="cart-foot">
     <div class="sum"><span>Subtotal</span><span id="rs"></span></div>
     <div class="sum"><span>Entrega</span><span id="rf"></span></div>
     <div class="sum t"><span>Total</span><span id="rt"></span></div>
+    <p class="err" id="err" hidden role="alert"></p>
+    <a class="wa" id="send" target="_blank" rel="noopener">Enviar pedido no WhatsApp</a>
   </div>
-  <p class="err" id="err" hidden role="alert"></p>
-  <a class="wa" id="send" target="_blank" rel="noopener">Enviar pedido no WhatsApp</a>
 </div></div>
 
 <!-- Montar combo de lanches -->

@@ -15,12 +15,21 @@ const CFG = {
 const SIZE_NAMES = ["Pequena", "Média", "Grande", "Família"];
 const SIZE_SLICES = ["4 fatias", "6 fatias", "8 fatias", "12 fatias"];
 const PIZZA_LIMITS = [1, 2, 3, 3];
-const NAV_LABELS = {
-  "Hambúrguer Industrial": "Industriais",
-  "Hambúrguer Artesanal": "Artesanais",
-  "Pizzas Tradicionais": "Pizzas",
-  "Pizzas Especiais": "Especiais"
-};
+/* Organização visual do cardápio (só aparência: as chaves dos produtos, como "2-0-1", NÃO mudam).
+   Cada seção agrupa categorias do MENU (cats) e mostra um subtítulo para cada uma. */
+const SECTIONS = [
+  { id: "s-hamb", nav: "Hambúrgueres", title: "Hambúrgueres", subs: [
+    { cat: "Hambúrguer Industrial", title: "Tradicionais", desc: "Os clássicos de lanchonete, bem servidos" },
+    { cat: "Hambúrguer Artesanal", title: "Artesanais", desc: "Pão brioche e hambúrguer artesanal" }
+  ] },
+  { id: "s-pizza", nav: "Pizzas", title: "Pizzas", note: "Pequena: 1 sabor · Média: até 2 · Grande e Família: até 3", subs: [
+    { cat: "Pizzas Tradicionais", title: "Tradicionais", desc: "Os sabores clássicos" },
+    { cat: "Pizzas Especiais", title: "Especiais", desc: "Recheios mais completos" }
+  ] },
+  { id: "s-esf", nav: "Esfirras", title: "Esfirras", subs: [{ cat: "Esfirras" }] },
+  { id: "s-acomp", nav: "Batatas", title: "Batatas e porções", subs: [{ cat: "Acompanhamentos" }] },
+  { id: "s-beb", nav: "Bebidas", title: "Bebidas", subs: [{ cat: "Bebidas" }] }
+];
 
 /* Título usado pelo painel nas promoções automáticas (não altere) */
 const AUTO_TITLE = "PROMOÇÃO AUTOMÁTICA";
@@ -204,49 +213,53 @@ const qtyControl = k => cart[k]
   ? `<div class="st2"><button data-a="m" data-k="${k}" aria-label="Diminuir quantidade de ${esc(fname(by(k)))}">−</button><span aria-label="Quantidade">${cart[k]}</span><button data-a="p" data-k="${k}" aria-label="Aumentar quantidade de ${esc(fname(by(k)))}">+</button></div>`
   : `<button class="add" data-a="p" data-k="${k}">Adicionar</button>`;
 
-function productCard(x) {
+function productCard(x, badge = "") {
   const off = !isAvailable(x.k), offer = productOffer(x.k), oq = offer ? offerQuantity(offer) : 1;
   const normal = flat.find(z => z.k === x.k)?.p || x.p;
-  const price = offer ? `<span><del>${R(normal * oq)}</del><b>${R(oq > 1 ? offer.promo_price : x.p)}</b></span>` : `<b>${R(x.p)}</b>`;
-  return `<article class="it ${off ? "unavailable" : ""}"><h3>${esc(x.n)}${offer ? ` <small>🔥 ${promoPct(normal, oq, offer)}</small>` : ""}</h3>
+  const price = offer ? `<span class="pr"><del>${R(normal * oq)}</del><b>${R(oq > 1 ? offer.promo_price : x.p)}</b></span>` : `<span class="pr"><b>${R(x.p)}</b></span>`;
+  const tag = offer ? `<span class="tag promo">🔥 ${promoPct(normal, oq, offer)}</span>` : badge ? `<span class="tag">${badge}</span>` : "";
+  return `<article class="it ${off ? "unavailable" : ""}"><div class="it-top"><h3>${esc(x.n)}</h3>${tag}</div>
     ${x.d ? `<p>${esc(x.d)}</p>` : ""}
     ${offer && oq > 1 ? `<p class="deal">${oq} unidades por ${R(offer.promo_price)} <small>(${R(Number(offer.promo_price) / oq)} cada)</small></p>` : ""}
     ${off ? '<span class="stock-note">Indisponível no momento</span>' : ""}
     <div class="ft">${price}${off ? "" : qtyControl(x.k)}</div></article>`;
 }
-function pizzaPriceHtml(ci, ii, s, p) {
-  const o = productOffer(`${ci}-${ii}-${s}`);
-  return o && offerQuantity(o) === 1
-    ? `<div style="text-align:right"><del>${R(p)}</del><b>${R(o.promo_price)}</b></div>`
-    : `<b>${R(p)}</b>`;
+function pizzaChip(ci, ii, s, p) {
+  const k = `${ci}-${ii}-${s}`, off = !isAvailable(k), o = productOffer(k), promo = o && offerQuantity(o) === 1;
+  return `<button type="button" class="chip ${promo ? "promo" : ""}" data-a="pzb" data-size="${s}" ${off ? "disabled" : ""} aria-label="Montar pizza ${SIZE_NAMES[s]}">
+    <span>${SIZE_NAMES[s]}</span><small>${SIZE_SLICES[s]}</small>${off ? "<em>Indisponível</em>" : promo ? `<em><del>${R(p)}</del> ${R(o.promo_price)}</em>` : `<em>${R(p)}</em>`}</button>`;
 }
 function pizzaCard(x, ci, ii) {
-  const rows = x[2].map((p, s) => {
-    const off = !isAvailable(`${ci}-${ii}-${s}`);
-    return `<div class="ft sz"><span>${SIZE_NAMES[s]}<small>${SIZE_SLICES[s]}</small>${off ? '<small class="stock-note">Indisponível</small>' : ""}</span>${pizzaPriceHtml(ci, ii, s, p)}${off ? "" : `<button class="add" data-a="pzb" data-k="${ci}-${ii}" data-size="${s}">Montar</button>`}</div>`;
-  }).join("");
-  return `<article class="it"><h3>${esc(x[0])}</h3><p>${esc(x[1])}</p>${rows}</article>`;
+  const from = Math.min(...x[2].map((p, s) => { const o = productOffer(`${ci}-${ii}-${s}`); return o && offerQuantity(o) === 1 ? Number(o.promo_price) : p; }));
+  return `<article class="it pizza"><div class="it-top"><h3>${esc(x[0])}</h3><span class="pr from">a partir de <b>${R(from)}</b></span></div><p>${esc(x[1])}</p>
+    <div class="chips" role="group" aria-label="Tamanhos de ${esc(x[0])}">${x[2].map((p, s) => pizzaChip(ci, ii, s, p)).join("")}</div></article>`;
 }
 
-let favsFirst = true;
-function favsSectionHtml(open) {
+/* Bloco de seção: título grande + subtítulos opcionais */
+function sectionHtml(id, title, note, inner, count) {
+  return `<section class="sec" id="${id}"><div class="sec-head"><h2>${title}</h2><small>${count} ${count === 1 ? "opção" : "opções"}</small></div>${note ? `<p class="sec-note">${esc(note)}</p>` : ""}${inner}</section>`;
+}
+function favsSectionHtml() {
   const items = favItems();
   if (!items.length) return "";
-  favsFirst = false;
-  return `<details class="category favs" id="favs" ${open ? "open" : ""}><summary><span>⭐ Mais pedidos</span><small>${items.length} ${items.length === 1 ? "produto" : "produtos"}</small></summary><div class="g">${items.map(x => productCard(by(x.k))).join("")}</div></details>`;
+  return sectionHtml("favs", "⭐ Mais pedidos", "", `<div class="g">${items.map(x => productCard(by(x.k))).join("")}</div>`, items.length);
 }
 function renderMenu() {
   const q = $("#q").value.toLowerCase().trim();
-  const wasOpen = new Set([...document.querySelectorAll("#list details[open]")].map(d => d.id));
-  const favOpen = favsFirst || wasOpen.has("favs");
-  const html = MENU.map((c, ci) => {
-    const items = c.i.map((x, ii) => ({ x, ii })).filter(o => (o.x[0] + " " + o.x[1]).toLowerCase().includes(q));
-    if (!items.length) return "";
-    const cards = items.map(o => Array.isArray(o.x[2]) ? pizzaCard(o.x, ci, o.ii) : productCard(by(`${ci}-${o.ii}`))).join("");
-    const open = q || wasOpen.has("c" + ci) ? "open" : "";
-    return `<details class="category" id="c${ci}" ${open}><summary><span>${esc(c.n)}</span><small>${items.length} ${items.length === 1 ? "produto" : "produtos"}</small></summary><div class="g">${cards}</div></details>`;
+  const html = SECTIONS.map(sec => {
+    let total = 0;
+    const inner = sec.subs.map(sub => {
+      const ci = catIndex(sub.cat);
+      if (ci < 0) return "";
+      const items = MENU[ci].i.map((x, ii) => ({ x, ii })).filter(o => (o.x[0] + " " + o.x[1] + " " + (sub.title || "")).toLowerCase().includes(q));
+      if (!items.length) return "";
+      total += items.length;
+      const cards = items.map(o => Array.isArray(o.x[2]) ? pizzaCard(o.x, ci, o.ii) : productCard(by(`${ci}-${o.ii}`))).join("");
+      return `<div class="sub" id="c${ci}">${sub.title ? `<div class="sub-head"><h3>${sub.title}</h3>${sub.desc ? `<span>${esc(sub.desc)}</span>` : ""}</div>` : ""}<div class="g">${cards}</div></div>`;
+    }).join("");
+    return total ? sectionHtml(sec.id, sec.title, q ? "" : sec.note, inner, total) : "";
   }).join("");
-  $("#list").innerHTML = (q ? "" : favsSectionHtml(favOpen) + comboSectionHtml(wasOpen.has("combos"))) + (html || '<p class="empty">Nada encontrado. Tente outro nome.</p>');
+  $("#list").innerHTML = (q ? "" : favsSectionHtml() + comboSectionHtml()) + (html || '<p class="empty">Nada encontrado. Tente outro nome.</p>');
 }
 
 /* ===== Combos de lanches ===== */
@@ -271,11 +284,14 @@ const PIZZA_COMBOS = [
 ];
 const comboFrom = id => COMBOS[id].slots().reduce((a, s) => a + (s[1].length ? Math.min(...s[1].map(x => x.p)) : 0), 0) - COMBOS[id].off;
 
-function comboSectionHtml(open) {
+function comboSectionHtml() {
   const total = Object.keys(COMBOS).length + PIZZA_COMBOS.length;
-  const burger = Object.keys(COMBOS).map(id => `<article class="it"><h3>${COMBOS[id].n}</h3><p>${COMBOS[id].t}. Você escolhe cada item.</p><div class="ft"><b>A partir de ${R(comboFrom(id))}</b><button class="add" data-a="cbo" data-k="${id}">Montar</button></div></article>`).join("");
-  const pizza = PIZZA_COMBOS.map(c => `<article class="it"><h3>${c.n}</h3><p>${c.t}. Escolha o sabor e personalize os itens.</p><div class="ft"><b>Monte o seu</b><button class="add" data-a="pzcombo" data-k="${c.id}">Montar</button></div></article>`).join("");
-  return `<details class="category" id="combos" ${open ? "open" : ""}><summary><span>Combos Burger e Pizza</span><small>${total} opções</small></summary><div class="g">${burger}${pizza}<p class="hint" style="grid-column:1/-1">O total é a soma dos preços dos itens escolhidos.</p></div></details>`;
+  const burger = Object.keys(COMBOS).map(id => `<article class="it"><div class="it-top"><h3>${COMBOS[id].n}</h3></div><p>${COMBOS[id].t}. Você escolhe cada item.</p><div class="ft"><span class="pr from">a partir de <b>${R(comboFrom(id))}</b></span><button class="add" data-a="cbo" data-k="${id}">Montar</button></div></article>`).join("");
+  const pizza = PIZZA_COMBOS.map(c => `<article class="it"><div class="it-top"><h3>${c.n}</h3></div><p>${c.t}. Escolha o sabor e personalize os itens.</p><div class="ft"><span class="pr from">monte o seu</span><button class="add" data-a="pzcombo" data-k="${c.id}">Montar</button></div></article>`).join("");
+  const inner = `<div class="sub"><div class="sub-head"><h3>Combos de lanche</h3><span>Lanche + acompanhamento + bebida</span></div><div class="g">${burger}</div></div>
+    <div class="sub"><div class="sub-head"><h3>Combos de pizza</h3><span>Pizza + batata + refrigerante</span></div><div class="g">${pizza}</div></div>
+    <p class="hint">O total é a soma dos preços dos itens escolhidos.</p>`;
+  return sectionHtml("combos", "Combos", "", inner, total);
 }
 
 let currentCombo = null;
@@ -498,7 +514,7 @@ document.addEventListener("click", e => {
   switch (a) {
     case "go": {
       const el = document.getElementById(k);
-      if (el) { if (el.tagName === "DETAILS") el.open = true; el.scrollIntoView({ behavior: REDUCED_MOTION ? "auto" : "smooth", block: "start" }); }
+      if (el) { el.scrollIntoView({ behavior: REDUCED_MOTION ? "auto" : "smooth", block: "start" }); }
       return;
     }
     case "open": openModal("#dr"); renderCart(); return;
@@ -661,7 +677,7 @@ $("#send").addEventListener("click", async e => {
 /* ===== Inicialização ===== */
 $("#pk").textContent = CFG.pix.key;
 function renderTabs() {
-  $("#tabs").innerHTML = [...(favItems().length ? [["⭐ Mais pedidos", "favs"]] : []), ["Combos", "combos"], ...MENU.map((c, i) => [NAV_LABELS[c.n] || c.n, "c" + i])]
+  $("#tabs").innerHTML = [...(favItems().length ? [["⭐ Mais pedidos", "favs"]] : []), ["Combos", "combos"], ...SECTIONS.map(x => [x.nav, x.id])]
     .map(t => `<button data-a="go" data-k="${t[1]}">${t[0]}</button>`).join("");
 }
 renderTabs();
@@ -699,7 +715,7 @@ let tabTick = false;
 function updateActiveTab() {
   tabTick = false;
   let cur = null;
-  ["favs", "combos", ...MENU.map((_, i) => "c" + i)].forEach(id => {
+  ["favs", "combos", ...SECTIONS.map(x => x.id)].forEach(id => {
     const el = document.getElementById(id);
     if (el && el.getBoundingClientRect().top <= 170) cur = id;
   });
