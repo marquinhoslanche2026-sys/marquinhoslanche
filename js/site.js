@@ -62,10 +62,11 @@ let availability = {};
 let promotions = [];
 let weekly = null;   // promoções automáticas da semana (painel → site_settings "weekly_promos")
 
-/* Preço promocional arredondado: reais inteiros; se não gerar desconto (produto barato), tenta R$ 0,10 e centavos. */
+/* Preço promocional arredondado: produtos até R$ 19,99 em múltiplos de R$ 0,50 (fica mais fiel ao % prometido);
+   acima disso, reais inteiros. Se não gerar desconto, tenta R$ 0,10 e centavos. */
 function roundPromoPrice(base, percent) {
   const raw = base * (1 - percent / 100);
-  for (const step of [1, 0.1, 0.01]) {
+  for (const step of base < 20 ? [0.5, 0.1, 0.01] : [1, 0.5, 0.1, 0.01]) {
     const v = Math.round(Math.round(raw / step) * step * 100) / 100;
     if (v > 0 && v < base) return v;
   }
@@ -73,6 +74,66 @@ function roundPromoPrice(base, percent) {
 }
 const WEEK_CATS = { hambTrad: ["Hambúrguer Industrial"], hambArt: ["Hambúrguer Artesanal"], pizzaTrad: ["Pizzas Tradicionais"], pizzaEsp: ["Pizzas Especiais"], esfirra: ["Esfirras"], acomp: ["Acompanhamentos"], bebida: ["Bebidas"] };
 const WEEK_LABELS = { hambTrad: "Hambúrgueres tradicionais", hambArt: "Hambúrgueres artesanais", pizzaTrad: "Pizzas tradicionais", pizzaEsp: "Pizzas especiais", esfirra: "Esfirras", acomp: "Batatas e porções", bebida: "Bebidas", comboLanche: "Combos de lanche", comboPizza: "Combos de pizza" };
+/* ---- "Leve mais, pague menos": desconto por quantidade (regras do painel: weekly.qty) ---- */
+const QTY_CATS = {
+  hamb: { cats: ["Hambúrguer Industrial", "Hambúrguer Artesanal"], label: "hambúrgueres" },
+  hambTrad: { cats: ["Hambúrguer Industrial"], label: "hambúrgueres tradicionais" },
+  hambArt: { cats: ["Hambúrguer Artesanal"], label: "hambúrgueres artesanais" },
+  esfirra: { cats: ["Esfirras"], label: "esfirras" },
+  acomp: { cats: ["Acompanhamentos"], label: "batatas e porções" },
+  bebida: { cats: ["Bebidas"], label: "bebidas" }
+};
+const QTY_VIEW = { "s-hamb": ["hamb", "hambTrad", "hambArt"], "s-esf": ["esfirra"], "s-acomp": ["acomp"], "s-beb": ["bebida"] };
+function qtyRules() {
+  if (!weekly || weekly.on === false || !Array.isArray(weekly.qty)) return [];
+  const d = new Date().getDay();
+  return weekly.qty.map(r => ({ cat: r.cat, min: Math.round(Number(r.min)), pct: Math.round(Number(r.pct)), days: r.days }))
+    .filter(r => QTY_CATS[r.cat] && r.min >= 2 && r.pct >= 1 && r.pct <= 99 && (!Array.isArray(r.days) || !r.days.length || r.days.includes(d)));
+}
+/* Só entram itens avulsos sem outra promoção (não acumula com promoção do produto nem com combos) */
+function qtyCategory(k) {
+  if (combos[k] || productOffer(k)) return null;
+  const x = flat.find(v => v.k === k);
+  return x && x.k.split("-").length < 3 ? MENU[x.ci].n : null;
+}
+function qtyCount(rule) {
+  return Object.keys(cart).reduce((a, k) => a + (QTY_CATS[rule.cat].cats.includes(qtyCategory(k)) ? cart[k] : 0), 0);
+}
+function qtyDeal(k) {
+  const cat = qtyCategory(k);
+  if (!cat) return null;
+  let best = null;
+  qtyRules().forEach(r => {
+    if (!QTY_CATS[r.cat].cats.includes(cat) || qtyCount(r) < r.min) return;
+    if (!best || r.pct > best.pct) best = r;
+  });
+  if (!best) return null;
+  const unit = roundPromoPrice(flat.find(v => v.k === k).p, best.pct);
+  return unit ? { pct: best.pct, min: best.min, unit, label: QTY_CATS[best.cat].label } : null;
+}
+const dealStripHtml = secId => (QTY_VIEW[secId] || []).flatMap(id => qtyRules().filter(r => r.cat === id))
+  .sort((a, b) => a.min - b.min)
+  .map(r => `<div class="deal-strip">🎉 Leve <b>${r.min}+</b> ${QTY_CATS[r.cat].label} e ganhe <b>${r.pct}% OFF</b></div>`).join("");
+function dealBannerHtml() {
+  const rules = qtyRules().sort((a, b) => a.cat.localeCompare(b.cat) || a.min - b.min);
+  if (!rules.length) return "";
+  return `<article class="promo-item"><div class="pi-main"><span class="promo-off">LEVE MAIS</span><b>PAGUE MENOS</b><small>${rules.map(r => `${r.min}+ ${QTY_CATS[r.cat].label}: ${r.pct}% OFF`).map(esc).join("<br>")}</small>${endHtml(endOfToday())}</div>
+    <div class="promo-prices"><span class="promo-note">O desconto aparece sozinho no carrinho</span></div></article>`;
+}
+/* Avisos no carrinho: "falta 1 para ganhar X% OFF" */
+function nudgeHtml() {
+  const out = [];
+  Object.keys(QTY_CATS).forEach(id => {
+    const rs = qtyRules().filter(r => r.cat === id).sort((a, b) => a.min - b.min);
+    if (!rs.length) return;
+    const n = qtyCount(rs[0]);
+    if (!n) return;
+    const next = rs.find(r => n < r.min);
+    if (next) { const f = next.min - n; out.push(`<div class="upsell nudge">🎉 ${f === 1 ? "Falta" : "Faltam"} <b>${f}</b> para ganhar <b>${next.pct}% OFF</b> em ${QTY_CATS[id].label}</div>`); }
+  });
+  return out.join("");
+}
+
 const weekDay = () => (weekly && weekly.on !== false && Array.isArray(weekly.days) && weekly.days[new Date().getDay()]) || {};
 const dayPct = id => { const p = Math.round(Number(weekDay()[id])); return p >= 1 && p <= 99 ? p : 0; };
 const comboPct = which => dayPct(which === "pizza" ? "comboPizza" : "comboLanche");
@@ -152,7 +213,7 @@ function lineTotal(k) {
   const x = flat.find(v => v.k === k);
   if (!x) return 0;
   const offer = productOffer(k);
-  if (!offer) return x.p * cart[k];
+  if (!offer) { const d = qtyDeal(k); return (d ? d.unit : x.p) * cart[k]; }
   const q = offerQuantity(offer), price = Number(offer.promo_price);
   if (q <= 1) return price * cart[k];
   return Math.floor(cart[k] / q) * price + (cart[k] % q) * x.p;
@@ -256,7 +317,7 @@ function renderPromotions() {
   const valid = promotions.filter(o => !isAuto(o) && !o.wk).map(o => ({ ...o, item: flat.find(x => x.k === o.product_key), names: comboNames(o) }))
     .filter(o => o.promo_type === "combo" ? o.names.length >= 2 : !!o.item);
   box.classList.remove("loading");
-  const wkHtml = weeklyBannerHtml();
+  const wkHtml = weeklyBannerHtml() + dealBannerHtml();
   if (!valid.length && !auto.length && !wkHtml) { box.hidden = true; return; }
   box.hidden = false;
   list.innerHTML = wkHtml + autoBannerHtml(auto) + valid.map(o => {
@@ -331,7 +392,7 @@ function viewHtml() {
     const ci = catIndex(subs[subIdx].cat);
     body = (isPizzaCat(ci) ? sizeBar() : "") + catRows(ci).join("");
   }
-  return `<h2 class="vt">${title}</h2>${seg}<div class="rows">${body || '<p class="empty">Nenhum item disponível.</p>'}</div>`;
+  return `<h2 class="vt">${title}</h2>${dealStripHtml(view)}${seg}<div class="rows">${body || '<p class="empty">Nenhum item disponível.</p>'}</div>`;
 }
 function searchHtml(q) {
   let out = "", pizzaBar = false;
@@ -510,7 +571,7 @@ function openPizza(size, comboId = null, pre = null) {
 function cartLines() {
   return Object.keys(cart).map(k => {
     const x = by(k);
-    return `<div class="ln"><div class="lnhead"><div><b>${esc(fname(x))}</b>${combos[k] ? `<small>${esc(x.d)}</small>` : ""}<span>${R(lineTotal(k))}</span></div>
+    return `<div class="ln"><div class="lnhead"><div><b>${esc(fname(x))}</b>${combos[k] ? `<small>${esc(x.d)}</small>` : ""}<span>${R(lineTotal(k))}</span>${(() => { const d = qtyDeal(k); return d ? `<small class="dealtag">🎉 -${d.pct}% (leve ${d.min}+ ${d.label})</small>` : ""; })()}</div>
       <button class="rmitem" data-a="rm" data-k="${k}" aria-label="Remover ${esc(fname(x))} do carrinho" title="Remover item">✕</button></div>
       ${qtyControl(k)}
       <input data-note="${k}" value="${esc(notes[k] || "")}" placeholder="Observação (ex.: sem tomate)" maxlength="80" aria-label="Observação de ${esc(fname(x))}"></div>`;
@@ -520,7 +581,8 @@ function buildWhatsAppLink() {
   const delivery = isDelivery(), pay = $("#pay").value, ref = $("#rf2").value.trim(), obs = $("#orderobs").value.trim();
   const lines = Object.keys(cart).map(k => {
     const x = by(k);
-    return `${cart[k]}x ${fname(x)} - ${R(lineTotal(k))}` + (combos[k] ? ` (${combos[k].d})` : "") + (notes[k] ? `\n   _Obs: ${notes[k]}_` : "");
+    const dl = qtyDeal(k);
+    return `${cart[k]}x ${fname(x)} - ${R(lineTotal(k))}` + (dl ? ` (-${dl.pct}% leve ${dl.min}+)` : "") + (combos[k] ? ` (${combos[k].d})` : "") + (notes[k] ? `\n   _Obs: ${notes[k]}_` : "");
   });
   let m = `*Novo pedido – ${CFG.name}*\n\n${lines.join("\n")}\n\nSubtotal: ${R(subtotal())}\n${delivery ? "Entrega: " + R(CFG.fee) : "Retirada no local"}\n*Total: ${R(grandTotal())}*\n\n*Cliente:* ${$("#nm").value.trim()}\n*Telefone:* ${$("#ph").value.trim()}\n`;
   if (delivery) m += `*Entrega em:* ${$("#ad").value.trim()}${ref ? " (ref.: " + ref + ")" : ""}\n`;
@@ -539,7 +601,7 @@ function upsellHtml() {
   const sets = [];
   if (!cartHas("Bebidas", DRINK_RE)) sets.push(["Que tal uma bebida?", UPSELL_DRINKS]);
   if (!cartHas("Acompanhamentos", SIDE_RE)) sets.push(["Que tal uma batata ou petisco?", UPSELL_SIDES]);
-  return sets.map(([title, list]) => {
+  return nudgeHtml() + sets.map(([title, list]) => {
     const items = list.map(findItem).filter(x => x && isAvailable(x.k));
     if (!items.length) return "";
     return `<div class="upsell"><b>${title}</b><div class="up-row">${items.map(x => `<button type="button" class="up-btn" data-a="p" data-k="${x.k}"><span>${esc(x.n)}</span><b>+ ${R(by(x.k).p)}</b></button>`).join("")}</div></div>`;
@@ -755,7 +817,8 @@ $("#send").addEventListener("click", async e => {
   if (win) win.document.write("<title>Registrando pedido…</title><p style='font:16px sans-serif;padding:24px'>Registrando seu pedido…</p>");
   const items = Object.keys(cart).map(k => {
     const p = by(k);
-    return { product_key: k, name: fname(p), quantity: cart[k], unit_price: p.p, line_total: lineTotal(k), details: combos[k]?.d || null, notes: notes[k] || null };
+    const dl = qtyDeal(k);
+    return { product_key: k, name: fname(p), quantity: cart[k], unit_price: dl ? dl.unit : p.p, line_total: lineTotal(k), details: combos[k]?.d || (dl ? `Desconto ${dl.pct}% (leve ${dl.min}+ ${dl.label})` : null), notes: notes[k] || null };
   });
   try {
     const delivery = isDelivery();

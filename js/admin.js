@@ -21,11 +21,11 @@ const AUTO_TITLE = 'PROMOÇÃO AUTOMÁTICA';
 let trackStatus = true;
 try { trackStatus = localStorage.getItem('ml_admin_track_status') === '1'; } catch (e) { /* ignorar */ }
 
-/* Preço promocional arredondado: para reais inteiros; se isso não gerar desconto
-   (produtos baratos), tenta múltiplos de R$ 0,10 e por fim centavos. */
+/* Preço promocional arredondado: produtos até R$ 19,99 em múltiplos de R$ 0,50 (fica fiel ao % prometido);
+   acima disso, reais inteiros. Se não gerar desconto, tenta R$ 0,10 e centavos. (Igual ao site.) */
 function roundPromoPrice(base, percent) {
   const raw = base * (1 - percent / 100);
-  for (const step of [1, 0.1, 0.01]) {
+  for (const step of base < 20 ? [0.5, 0.1, 0.01] : [1, 0.5, 0.1, 0.01]) {
     const r = Math.round(raw / step) * step;
     const v = Math.round(r * 100) / 100;
     if (v > 0 && v < base) return v;
@@ -966,14 +966,16 @@ const WK_CATS = [
   { id: 'comboPizza', label: 'Combos de pizza (1 a 5 pessoas)' }
 ];
 const WK_DAYS = [['Seg', 'segunda', 1], ['Ter', 'terça', 2], ['Qua', 'quarta', 3], ['Qui', 'quinta', 4], ['Sex', 'sexta', 5], ['Sáb', 'sábado', 6], ['Dom', 'domingo', 0]];
-const emptyWeek = () => ({ on: true, days: Array.from({ length: 7 }, () => ({})) });
+const emptyWeek = () => ({ on: true, days: Array.from({ length: 7 }, () => ({})), qty: [] });
 let wk = emptyWeek(), wkMissing = false;
+const QTY_OPTS = [['hamb', 'Hambúrgueres (todos)'], ['hambTrad', 'Hambúrgueres tradicionais'], ['hambArt', 'Hambúrgueres artesanais'], ['esfirra', 'Esfirras'], ['acomp', 'Batatas e porções'], ['bebida', 'Bebidas']];
+const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 async function loadWeekly() {
   const { data, error } = await db.from('site_settings').select('value').eq('key', 'weekly_promos').maybeSingle();
   wkMissing = !!error;
   const v = !error && data?.value;
   wk = emptyWeek();
-  if (v && Array.isArray(v.days)) { wk.on = v.on !== false; wk.days = Array.from({ length: 7 }, (_, i) => ({ ...(v.days[i] || {}) })); }
+  if (v && Array.isArray(v.days)) { wk.on = v.on !== false; wk.days = Array.from({ length: 7 }, (_, i) => ({ ...(v.days[i] || {}) })); wk.qty = Array.isArray(v.qty) ? v.qty : []; }
 }
 function wkRead() {
   const days = Array.from({ length: 7 }, () => ({}));
@@ -981,11 +983,30 @@ function wkRead() {
     const p = Math.round(Number(i.value));
     if (p >= 1 && p <= 99) days[Number(i.dataset.d)][i.dataset.c] = p;
   });
-  return { on: $('#wkOn').checked, days };
+  const qty = [...document.querySelectorAll('#wkRules .wk-rule')].map(el => ({
+    cat: el.querySelector('[data-f=cat]').value,
+    min: Math.round(Number(el.querySelector('[data-f=min]').value)),
+    pct: Math.round(Number(el.querySelector('[data-f=pct]').value)),
+    days: [...el.querySelectorAll('[data-d]:checked')].map(i => Number(i.dataset.d))
+  })).filter(r => r.min >= 2 && r.pct >= 1 && r.pct <= 99 && r.days.length);
+  return { on: $('#wkOn').checked, days, qty };
 }
-function wkFill(days) {
-  document.querySelectorAll('#wkGrid input').forEach(i => { i.value = days[Number(i.dataset.d)]?.[i.dataset.c] || ''; });
+function ruleHtml(r = { cat: 'hamb', min: 3, pct: 10, days: ALL_DAYS }) {
+  const days = Array.isArray(r.days) && r.days.length ? r.days : ALL_DAYS;
+  return `<div class="wk-rule"><div class="wk-rule-main">
+    <label>Na compra de<input type="number" inputmode="numeric" min="2" max="99" step="1" data-f="min" value="${r.min}"></label>
+    <label>ou mais<select data-f="cat">${QTY_OPTS.map(([id, l]) => `<option value="${id}" ${id === r.cat ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label>desconto (%)<input type="number" inputmode="numeric" min="1" max="99" step="1" data-f="pct" value="${r.pct}"></label>
+    <button type="button" class="danger small" data-rule-del aria-label="Remover regra">✕</button></div>
+    <div class="wk-rule-days">${WK_DAYS.map(d => `<label class="wk-day"><input type="checkbox" data-d="${d[2]}" ${days.includes(d[2]) ? 'checked' : ''}> ${d[0]}</label>`).join('')}</div></div>`;
+}
+function renderRules(list) {
+  $('#wkRules').innerHTML = list.length ? list.map(ruleHtml).join('') : '<p class="muted" style="margin:6px 0">Nenhuma regra por quantidade. Clique em “Adicionar regra”.</p>';
   wkUpdateToday();
+}
+function wkFill(days, qty = []) {
+  document.querySelectorAll('#wkGrid input').forEach(i => { i.value = days[Number(i.dataset.d)]?.[i.dataset.c] || ''; });
+  renderRules(qty);
 }
 function wkUpdateToday() {
   const cur = wkRead(), d = new Date().getDay(), day = cur.days[d], name = WK_DAYS.find(x => x[2] === d)[1];
@@ -997,8 +1018,10 @@ function wkUpdateToday() {
     const np = p && roundPromoPrice(Number(p.price), day[c.id]);
     return `${c.label}: ${day[c.id]}%` + (np ? ` (ex.: ${String(p.name).replace(/\s*\([^)]*\)\s*$/, '')} ${money0(p.price)} → ${money0(np)})` : '');
   });
+  const rulesToday = cur.qty.filter(r => r.days.includes(d)).map(r => `${r.min}+ ${QTY_OPTS.find(o => o[0] === r.cat)[1].toLowerCase()}: ${r.pct}% OFF`);
+  const parts = [...ex, ...rulesToday.map(t => 'Por quantidade → ' + t)];
   $('#wkToday').textContent = !cur.on ? 'As promoções da semana estão desligadas.'
-    : active.length ? `Hoje (${name}) o site mostra: ` + ex.join(' · ') + '.' : `Hoje (${name}) não tem promoção automática.`;
+    : parts.length ? `Hoje (${name}) o site mostra: ` + parts.join(' · ') + '.' : `Hoje (${name}) não tem promoção automática.`;
 }
 function renderWeekly() {
   $('#wkSetup').classList.toggle('hidden', !wkMissing);
@@ -1006,11 +1029,15 @@ function renderWeekly() {
   const today = new Date().getDay();
   $('#wkGrid').innerHTML = `<table class="wk"><thead><tr><th style="text-align:left;padding-left:12px">Desconto em %</th>${WK_DAYS.map(d => `<th class="${d[2] === today ? 'today' : ''}">${d[0]}${d[2] === today ? '<br><small>hoje</small>' : ''}</th>`).join('')}</tr></thead><tbody>${
     WK_CATS.map(c => `<tr><th scope="row">${esc(c.label)}</th>${WK_DAYS.map(d => `<td class="${d[2] === today ? 'today' : ''}"><input type="number" inputmode="numeric" min="1" max="99" step="1" placeholder="–" data-c="${c.id}" data-d="${d[2]}" aria-label="${esc(c.label)} na ${d[1]}, desconto em %" value="${wk.days[d[2]][c.id] || ''}"></td>`).join('')}</tr>`).join('')}</tbody></table>`;
-  wkUpdateToday();
+  renderRules(wk.qty || []);
 }
 $('#wkGrid').addEventListener('input', wkUpdateToday);
+$('#wkRules').addEventListener('input', wkUpdateToday);
+$('#wkRules').addEventListener('change', wkUpdateToday);
+$('#wkRules').addEventListener('click', e => { if (e.target.closest('[data-rule-del]')) { e.target.closest('.wk-rule').remove(); if (!document.querySelector('#wkRules .wk-rule')) renderRules([]); else wkUpdateToday(); } });
+$('#wkAddRule').onclick = () => { const cur = wkRead().qty; renderRules([...cur, { cat: 'hamb', min: 3, pct: 10, days: ALL_DAYS }]); };
 $('#wkOn').addEventListener('change', wkUpdateToday);
-$('#wkClear').onclick = () => { if (confirm('Limpar todas as porcentagens da semana? (só salva quando você clicar em “Salvar semana”)')) wkFill(emptyWeek().days); };
+$('#wkClear').onclick = () => { if (confirm('Limpar todas as porcentagens da semana? (só salva quando você clicar em “Salvar semana”)')) wkFill(emptyWeek().days, []); };
 $('#wkSample').onclick = () => {
   const days = emptyWeek().days;
   days[1] = { hambTrad: 15, hambArt: 10 };            // segunda: hambúrguer
@@ -1020,7 +1047,7 @@ $('#wkSample').onclick = () => {
   days[5] = { hambArt: 10, pizzaEsp: 10, comboLanche: 5 };
   days[6] = { comboLanche: 10, comboPizza: 10 };
   days[0] = { comboLanche: 15, comboPizza: 15 };
-  wkFill(days);
+  wkFill(days, [{ cat: 'hamb', min: 3, pct: 10, days: ALL_DAYS }, { cat: 'hamb', min: 5, pct: 15, days: ALL_DAYS }, { cat: 'esfirra', min: 5, pct: 10, days: ALL_DAYS }]);
   say('Sugestão preenchida. Ajuste os números e clique em “Salvar semana”.');
 };
 $('#weeklyForm').addEventListener('submit', async e => {

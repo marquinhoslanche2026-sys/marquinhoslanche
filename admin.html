@@ -125,6 +125,10 @@
         <div id="wkSetup" class="notice hidden"><b>Falta criar a tabela de configurações.</b><br>No Supabase, abra <i>SQL Editor</i>, cole o conteúdo do arquivo <code>mais-pedidos.sql</code> e clique em <i>Run</i>. Depois recarregue o painel.</div>
         <label class="switch" style="margin-bottom:10px"><input id="wkOn" type="checkbox" checked> <b>Promoções da semana ligadas</b></label>
         <div id="wkGrid" class="wk-wrap"></div>
+        <h4 class="wk-sub">Leve mais, pague menos (por quantidade)</h4>
+        <p class="hint">Ex.: “na compra de 3 ou mais hambúrgueres, 10%”. O desconto aparece sozinho no carrinho quando o cliente atinge a quantidade. Você pode criar vários degraus (3 → 10%, 5 → 15%). Não soma com promoção do próprio produto nem entra em combos.</p>
+        <div id="wkRules"></div>
+        <button type="button" class="secondary small" id="wkAddRule" style="margin:6px 0 14px">+ Adicionar regra</button>
         <div id="wkToday" class="notice">Carregando…</div>
         <div class="row">
           <button class="primary" type="submit">Salvar semana</button>
